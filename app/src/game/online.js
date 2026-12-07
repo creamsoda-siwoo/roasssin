@@ -52,6 +52,8 @@ export function submit(board, value) {
   if (!acc) return Promise.resolve(false);
   return rpc("ra_submit", { ...cred(), p_board: board, p_value: value }).then(() => true, () => false);
 }
+// A cheap read that tells whether the server (and its tables) answer at all.
+export const ping = () => rpc("ra_board", { p_board: "tower:0", p_id: null });
 export const board = (b) => rpc("ra_board", { p_board: b, p_id: acc ? acc.id : null });
 
 export const gallery = (sort, offset = 0) => rpc("ra_gallery", { p_sort: sort, p_offset: offset, p_id: acc ? acc.id : null });

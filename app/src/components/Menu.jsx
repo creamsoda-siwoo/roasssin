@@ -9,7 +9,7 @@ function Toggle({ id, k, label, info, touchOnly }) {
   const on = info.settings[k];
   return (
     <button className={touchOnly ? "touch-only" : undefined} id={id} type="button" aria-pressed={String(on)} onClick={() => game.toggleSetting(k)}>
-      {label + onOff(on)}
+      <span>{label}</span><b className={on ? "sw on" : "sw"}>{onOff(on).trim()}</b>
     </button>
   );
 }
@@ -27,168 +27,215 @@ function LevelTile({ lv }) {
 // Chapter holding the latest unlocked stage.
 const chapterOf = (info) => Math.max(0, info.chapters.findIndex((c) => info.next - 1 >= c.a && info.next - 1 < c.b));
 
+// Bottom tabs of the menu, sized for thumbs on a phone.
+const TABS = [["play", "▶", "플레이"], ["modes", "⚔", "모드"], ["online", "🌐", "온라인"], ["more", "☰", "더보기"]];
+
 function Menu({ info, shown, touch, muted, install }) {
   // the stage list shows one chapter at a time (-1 = every stage); reopen on the current chapter
   const [chap, setChap] = useState(() => chapterOf(info));
+  const [tab, setTab] = useState("play");
   useEffect(() => { if (shown) setChap(chapterOf(info)); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // keep the selected chapter tab in view in the scrolling tab row
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || tab !== "play") return;
     const el = document.getElementById("ch" + chap);
     const id = requestAnimationFrame(() => { try { el.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) {} });
     return () => cancelAnimationFrame(id);
-  }, [shown, chap]);
+  }, [shown, chap, tab]);
+  // a new tab starts at the top of the page
+  const go = (t) => { setTab(t); const m = document.getElementById("menu"); if (m) m.scrollTop = 0; };
   const shownLevels = chap < 0 ? info.levels : info.levels.slice(info.chapters[chap].a, info.chapters[chap].b);
+  const cur = info.chapters[chapterOf(info)];
 
   return (
     <div className="overlay" id="menu" hidden={!shown}>
-      <div className="panel">
-        <div className="brand">
-          <h1>줄타는<br /> 자객</h1>
-          <div className="seal" aria-hidden="true">刺<br />客</div>
-        </div>
-        <p className="lead">밤의 성채에 숨어든 자객. 쇠갈고리 하나로 들보와 벽을 타고, 막마다 다른 장치를 풀어 출구까지 가라.</p>
-        <p className="startotal" id="starTotal">{info.starTotal}</p>
-        <div className="row">
-          <button className="primary" id="bCont" type="button" onClick={game.playContinue}>{info.cont}</button>
-          <button id="bDaily" type="button" onClick={game.playDaily}>{info.daily}</button>
-          <button id="bHard" type="button" aria-pressed={String(info.hard)} className={info.master ? "master" : undefined} onClick={game.cycleDifficulty}>난이도 · {info.diffName}</button>
-          <button id="bBonus" type="button" className={"bonus" + (info.bonus.cleared ? " cleared" : "")} title="칠흑 · 불길 추격 · 썩은 들보 · 깃발 없음" onClick={game.playBonus}>{info.bonus.label}</button>
-          <button id="bTower" type="button" className="towerbtn" title="무작위 막을 목숨 셋으로 오른다 · 층마다 저주 · 5층마다 보스 · 층 사이에 축복 고르기" onClick={game.playTower}>{info.tower.label}</button>
-          <button id="bEdit" type="button" className="editbtn" title="직접 막을 그리고, 시험해 보고, 코드로 나눈다" onClick={game.openEditor}>막 만들기</button>
-          <button id="bBoss" type="button" className="bossbtn" onClick={() => { const d = document.querySelector(".fold.boss"); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); } }}>보스전</button>
-          <button id="bInstall" type="button" hidden={!install.shown} onClick={game.installClick}>앱 설치</button>
-        </div>
-        <details className="fold" id="settings">
-          <summary>설정</summary>
-          <div className="row">
-            <button id="bSound" type="button" onClick={game.soundClick}>{muted ? "소리 끔" : "소리 켬"}</button>
-            <button id="bSpeed" type="button" title="느리게 하면 어려운 막을 익히기 쉽다 · 기록과 별은 100%에서만 남는다" onClick={game.cycleSpeed}>게임 속도 · {info.speed}%</button>
-            <button id="bSkin" type="button" style={{ color: info.skin.color || undefined }} onClick={game.nextSkin}>{info.skin.label}</button>
-            <Toggle id="bGhost" k="ghost" label="고스트" info={info} />
-            <Toggle id="bBig" k="big" label="큰 버튼" info={info} touchOnly />
-            <Toggle id="bLeft" k="left" label="왼손 모드" info={info} touchOnly />
-            <Toggle id="bFade" k="fade" label="버튼 투명" info={info} touchOnly />
-            <Toggle id="bVib" k="vib" label="진동" info={info} touchOnly />
-            {game.canFullscreen() && <button className="touch-only" id="bFull" type="button" onClick={game.fullscreen}>전체 화면으로</button>}
-          </div>
-        </details>
-        <p className="hardnote installnote" id="installNote" hidden={!install.noteShown}>{install.note}</p>
-        <div className="hardnote" id="hardNote" hidden={!info.hard}>
-          <div id="masterNote" hidden={!info.master}><b>마스터 모드: 하드 모드의 모든 규칙에 더해</b>
-            <ul>
-              <li>등불 하나만 든 어둠 · 내 주변만 보인다</li>
-              <li>경비가 거의 즉시 알아채고 더 멀리 본다 · 순찰이 훨씬 빠르다</li>
-              <li>금 간 들보가 순식간에 무너진다</li>
-              <li>조준선이 보이지 않는다 (PC)</li>
-              <li>기록은 따로 남는다</li>
-            </ul>
-          </div>
-          <b>하드 모드에서 달라지는 것</b>
-          <ul>
-            <li>체크포인트 깃발이 없다 · 죽으면 막 처음부터</li>
-            <li>파워업(망토·신발·부적)이 나오지 않는다 · 파워업이 꼭 필요한 막은 예외</li>
-            <li>시야가 어둡고 좁다</li>
-            <li>경비 시야가 넓고 순식간에 알아챈다 · 순찰이 빠르고 파수꾼이 자주 돌아본다</li>
-            <li>금 간 들보가 더 빨리 무너지고 늦게 되살아난다</li>
-            <li>기록은 일반 모드와 따로 남는다</li>
-          </ul>
-        </div>
-        <div className="chaptabs" id="chapTabs" role="tablist" aria-label="장 고르기">
-          <button type="button" role="tab" id="ch-1" aria-selected={chap < 0} className={"chtab all" + (chap < 0 ? " on" : "")} onClick={() => setChap(-1)}>
-            <b>전체</b><small>{info.levels.length}막</small>
-          </button>
-          {info.chapters.map((c) => (
-            <button key={c.k} type="button" role="tab" id={"ch" + c.k} aria-selected={chap === c.k} disabled={c.locked}
-              className={"chtab" + (chap === c.k ? " on" : "") + (c.clear === c.b - c.a ? " done" : "")}
-              title={`제${c.k + 1}장 · ${c.title}`} onClick={() => setChap(c.k)}>
-              <b>{c.k + 1}장</b><small>{c.locked ? "🔒" : `★${c.stars}`}</small>
+      <div className="panel menu">
+        {tab === "play" && (
+          <>
+            <div className="brand">
+              <h1>줄타는<br /> 자객</h1>
+              <div className="seal" aria-hidden="true">刺<br />客</div>
+            </div>
+            <button className="hero" id="bCont" type="button" onClick={game.playContinue}>
+              <span className="hero-k">{info.next > 1 ? "이어하기" : "시작하기"}</span>
+              <b>{`제${info.next}막`}<em>{info.levels[info.next - 1] ? info.levels[info.next - 1].name : ""}</em></b>
+              <small>{cur ? `제${cur.k + 1}장 · ${cur.title} · 깬 막 ${cur.clear}/${cur.b - cur.a}` : ""}</small>
             </button>
-          ))}
-        </div>
-        {chap >= 0 && (
-          <p className="chaphead" id="chapHead">
-            제{chap + 1}장 · {info.chapters[chap].title}
-            <span>{info.chapters[chap].a + 1}–{info.chapters[chap].b}막 · 깬 막 {info.chapters[chap].clear}/{info.chapters[chap].b - info.chapters[chap].a} · ★ {info.chapters[chap].stars}/{(info.chapters[chap].b - info.chapters[chap].a) * 3}</span>
-          </p>
+            <p className="startotal" id="starTotal">{info.starTotal}</p>
+            <div className="seg" role="radiogroup" aria-label="난이도">
+              {["일반", "하드", "마스터"].map((n, d) => (
+                <button key={d} type="button" role="radio" id={d === 0 ? "bHard" : undefined} aria-checked={info.diff === d}
+                  className={"segb" + (info.diff === d ? " on" : "") + (d === 2 ? " m" : d === 1 ? " h" : "")} onClick={() => game.setDifficulty(d)}>{n}</button>
+              ))}
+            </div>
+            <HardNote info={info} />
+            <h2 className="sect">막 고르기</h2>
+            <div className="chaptabs" id="chapTabs" role="tablist" aria-label="장 고르기">
+              <button type="button" role="tab" id="ch-1" aria-selected={chap < 0} className={"chtab all" + (chap < 0 ? " on" : "")} onClick={() => setChap(-1)}>
+                <b>전체</b><small>{info.levels.length}막</small>
+              </button>
+              {info.chapters.map((c) => (
+                <button key={c.k} type="button" role="tab" id={"ch" + c.k} aria-selected={chap === c.k} disabled={c.locked}
+                  className={"chtab" + (chap === c.k ? " on" : "") + (c.clear === c.b - c.a ? " done" : "")}
+                  title={`제${c.k + 1}장 · ${c.title}`} onClick={() => setChap(c.k)}>
+                  <b>{c.k + 1}장</b><small>{c.locked ? "🔒" : `★${c.stars}`}</small>
+                </button>
+              ))}
+            </div>
+            {chap >= 0 && (
+              <p className="chaphead" id="chapHead">
+                제{chap + 1}장 · {info.chapters[chap].title}
+                <span>{info.chapters[chap].a + 1}–{info.chapters[chap].b}막 · 깬 막 {info.chapters[chap].clear}/{info.chapters[chap].b - info.chapters[chap].a} · ★ {info.chapters[chap].stars}/{(info.chapters[chap].b - info.chapters[chap].a) * 3}</span>
+              </p>
+            )}
+            <div className="levels" id="levelList">
+              {shownLevels.map((lv) => <LevelTile key={lv.i} lv={lv} />)}
+            </div>
+          </>
         )}
-        <div className="levels" id="levelList">
-          {shownLevels.map((lv) => <LevelTile key={lv.i} lv={lv} />)}
-        </div>
-        <details className="fold boss" open>
-          <summary>보스전 {info.bosses.filter((b) => b.cleared).length}/{info.bosses.length}</summary>
-          <p>본편 진행과 상관없이 언제든 도전할 수 있다. 보스마다 쓰러뜨리는 방법이 다르고, 기록은 난이도마다 따로 남는다.</p>
-          <div className="srgrid" id="bossList">
-            {info.bosses.map((b) => (
-              <button key={b.k} type="button" className={"srb" + (b.cleared ? " done" : "")} id={"boss" + b.k} onClick={() => game.playBoss(b.k)}>
-                <b>{b.name}</b><small>{b.best ? `최고 ${b.best}` : b.sub}</small>
-              </button>
-            ))}
-          </div>
-        </details>
-        <details className="fold sr">
-          <summary id="srTitle">{info.srTitle}</summary>
-          <p>구간의 막을 쉬지 않고 이어서 깬다. 시간은 막 사이에 멈추고, 죽거나 재시작해도 계속 흐른다. 구간의 막을 모두 열어야 도전할 수 있다.</p>
-          <div className="srgrid" id="srList">
-            {info.segments.map((sg, idx) => (
-              <button key={idx} type="button" className={"srb" + (sg.all ? " all" : "")} id={"sr" + idx} disabled={sg.locked} onClick={() => game.playRun(sg.a, sg.b)}>
-                <b>{sg.label}</b><small>{sg.sub}</small>
-              </button>
-            ))}
-          </div>
-        </details>
-        <details className="fold">
-          <summary>이야기 {info.story.filter((c) => c.open).length}/{info.story.length}</summary>
-          <div className="srgrid" id="storyList">
-            {info.story.map((c) => (
-              <button key={c.key} type="button" className="srb" disabled={!c.open} onClick={() => game.readStory(c.key)}>
-                <b>{c.open ? c.label : "잠김"}</b>
-              </button>
-            ))}
-          </div>
-        </details>
-        <details className="fold">
-          <summary>업적 {info.achievements.filter((a) => a.done).length}/{info.achievements.length}</summary>
-          <div className="achgrid" id="achList">
-            {info.achievements.map((a) => (
-              <div key={a.id} className={"ach" + (a.done ? " done" : "")}>
-                <b>{a.done ? "✓ " : ""}{a.name}</b>
-                <small>{a.desc}{a.prog && !a.done ? ` · ${a.prog}` : ""}</small>
-                {!a.done && <div className="bar"><i style={{ width: a.pct + "%" }} /></div>}
+
+        {tab === "modes" && (
+          <>
+            <h2 className="pagetitle">모드</h2>
+            <div className="cards">
+              <ModeCard id="bDaily" icon="☀" title="오늘의 도전" sub={info.daily.replace(/^오늘의 도전 · /, "")} desc="하루 한 막, 특별한 규칙 하나 · 매일 깨면 연속 기록" onClick={game.playDaily} />
+              <ModeCard id="bTower" icon="🗼" cls="tower" title="시련의 탑" sub={info.tower.best ? `최고 ${info.tower.best}층` : "기록 없음"} desc="무작위 막을 목숨 셋으로 오른다 · 5층마다 보스 · 층 사이에 축복" onClick={game.playTower} />
+              <ModeCard id="bEdit" icon="✎" cls="edit" title="막 만들기" sub="직접 그리고 나누기" desc="타일을 칠해 막을 만들고, 시험해 보고, 링크로 친구에게 보낸다" onClick={game.openEditor} />
+              <ModeCard id="bBonus" icon="☠" cls={"bonus" + (info.bonus.cleared ? " cleared" : "")} title="보너스 · 초고난도" sub={info.bonus.cleared ? info.bonus.label.replace(/^보너스 · 초고난도 · /, "") : "미정복"} desc="칠흑 · 불길 추격 · 썩은 들보 · 깃발 없음" onClick={game.playBonus} />
+            </div>
+            <h2 className="sect" id="bBoss">보스전 <small>{info.bosses.filter((b) => b.cleared).length}/{info.bosses.length}</small></h2>
+            <p className="note">본편 진행과 상관없이 언제든 도전한다. 보스마다 쓰러뜨리는 방법이 다르다.</p>
+            <div className="srgrid" id="bossList">
+              {info.bosses.map((b) => (
+                <button key={b.k} type="button" className={"srb" + (b.cleared ? " done" : "")} id={"boss" + b.k} onClick={() => game.playBoss(b.k)}>
+                  <b>{b.cleared ? "✓ " : ""}{b.name}</b><small>{b.best ? `최고 ${b.best}` : b.sub}</small>
+                </button>
+              ))}
+            </div>
+            <h2 className="sect" id="srTitle">{info.srTitle}</h2>
+            <p className="note">구간의 막을 쉬지 않고 이어서 깬다. 죽거나 재시작해도 시간은 흐른다. 구간을 모두 열어야 도전할 수 있다.</p>
+            <div className="srgrid" id="srList">
+              {info.segments.map((sg, idx) => (
+                <button key={idx} type="button" className={"srb" + (sg.all ? " all" : "")} id={"sr" + idx} disabled={sg.locked} onClick={() => game.playRun(sg.a, sg.b)}>
+                  <b>{sg.label}</b><small>{sg.sub}</small>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {tab === "online" && <Online info={info} />}
+
+        {tab === "more" && (
+          <>
+            <h2 className="pagetitle">더보기</h2>
+            <details className="fold" id="settings" open>
+              <summary>설정</summary>
+              <div className="setlist">
+                <button id="bSound" type="button" onClick={game.soundClick}><span>소리</span><b>{muted ? "끔" : "켬"}</b></button>
+                <button id="bSpeed" type="button" onClick={game.cycleSpeed}><span>게임 속도 <small>느리면 기록이 남지 않는다</small></span><b>{info.speed}%</b></button>
+                <button id="bSkin" type="button" onClick={game.nextSkin}><span>스카프</span><b style={{ color: info.skin.color || undefined }}>{info.skin.label}</b></button>
+                <Toggle id="bGhost" k="ghost" label="고스트" info={info} />
+                <Toggle id="bBig" k="big" label="큰 버튼" info={info} touchOnly />
+                <Toggle id="bLeft" k="left" label="왼손 모드" info={info} touchOnly />
+                <Toggle id="bFade" k="fade" label="버튼 투명" info={info} touchOnly />
+                <Toggle id="bVib" k="vib" label="진동" info={info} touchOnly />
+                {game.canFullscreen() && <button className="touch-only" id="bFull" type="button" onClick={game.fullscreen}><span>전체 화면</span><b>›</b></button>}
+                <button id="bInstall" type="button" hidden={!install.shown} onClick={game.installClick}><span>앱으로 설치</span><b>›</b></button>
               </div>
-            ))}
-          </div>
-        </details>
-        <details className="fold">
-          <summary>기록</summary>
-          <dl className="statgrid" id="statList">
-            {info.stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-          </dl>
-        </details>
-        <GimmickBook levels={info.levels} />
-        <Online info={info} />
-        <SaveTransfer />
-        <details className="fold">
-          <summary>조작법</summary>
-          <dl className="controls touch-only">
-            <dt><kbd>화면 누르기</kbd></dt><dd>누른 채로 조준하고, 떼면 후크 발사 · 가까운 들보에 자동으로 맞춰 준다</dd>
-            <dt><kbd>왼쪽 스틱</kbd></dt><dd>좌우 이동·흔들기 · 위로 밀면 줄 감기, 아래로 밀면 줄 풀기</dd>
-            <dt><kbd>점프</kbd></dt><dd>점프 · 매달려 있을 때는 줄을 놓고 도약</dd>
-            <dt><kbd>놓기</kbd></dt><dd>줄 놓기</dd>
-            <PowerHelp />
-          </dl>
-          <dl className="controls mouse-only">
-            <dt><kbd>클릭</kbd></dt><dd>후크 발사 · 나무 들보에만 걸린다 (매달린 채 다시 클릭하면 새로 건다)</dd>
-            <dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>줄 감기 / 풀기 · 벽에 붙어 감으면 벽을 타고 오른다</dd>
-            <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>이동 · 매달려 있을 때는 흔들기</dd>
-            <dt><kbd>Space</kbd></dt><dd>점프 · 매달려 있을 때는 줄을 놓고 도약</dd>
-            <dt><kbd>우클릭</kbd> <kbd>Q</kbd></dt><dd>줄 놓기</dd>
-            <dt><kbd>R</kbd> <kbd>M</kbd></dt><dd>재시작 · 소리 켜기/끄기</dd>
-            <PowerHelp />
-          </dl>
-        </details>
+              <p className="hardnote installnote" id="installNote" hidden={!install.noteShown}>{install.note}</p>
+            </details>
+            <details className="fold">
+              <summary>이야기 {info.story.filter((c) => c.open).length}/{info.story.length}</summary>
+              <div className="srgrid" id="storyList">
+                {info.story.map((c) => (
+                  <button key={c.key} type="button" className="srb" disabled={!c.open} onClick={() => game.readStory(c.key)}>
+                    <b>{c.open ? c.label : "잠김"}</b>
+                  </button>
+                ))}
+              </div>
+            </details>
+            <details className="fold">
+              <summary>업적 {info.achievements.filter((a) => a.done).length}/{info.achievements.length}</summary>
+              <div className="achgrid" id="achList">
+                {info.achievements.map((a) => (
+                  <div key={a.id} className={"ach" + (a.done ? " done" : "")}>
+                    <b>{a.done ? "✓ " : ""}{a.name}</b>
+                    <small>{a.desc}{a.prog && !a.done ? ` · ${a.prog}` : ""}</small>
+                    {!a.done && <div className="bar"><i style={{ width: a.pct + "%" }} /></div>}
+                  </div>
+                ))}
+              </div>
+            </details>
+            <details className="fold">
+              <summary>기록</summary>
+              <dl className="statgrid" id="statList">
+                {info.stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+              </dl>
+            </details>
+            <GimmickBook levels={info.levels} />
+            <SaveTransfer />
+            <details className="fold">
+              <summary>조작법</summary>
+              <dl className="controls touch-only">
+                <dt><kbd>화면 누르기</kbd></dt><dd>누른 채로 조준하고, 떼면 후크 발사 · 가까운 들보에 자동으로 맞춰 준다</dd>
+                <dt><kbd>왼쪽 스틱</kbd></dt><dd>좌우 이동·흔들기 · 위로 밀면 줄 감기, 아래로 밀면 줄 풀기</dd>
+                <dt><kbd>점프</kbd></dt><dd>점프 · 매달려 있을 때는 줄을 놓고 도약</dd>
+                <dt><kbd>놓기</kbd></dt><dd>줄 놓기</dd>
+                <PowerHelp />
+              </dl>
+              <dl className="controls mouse-only">
+                <dt><kbd>클릭</kbd></dt><dd>후크 발사 · 나무 들보에만 걸린다 (매달린 채 다시 클릭하면 새로 건다)</dd>
+                <dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>줄 감기 / 풀기 · 벽에 붙어 감으면 벽을 타고 오른다</dd>
+                <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>이동 · 매달려 있을 때는 흔들기</dd>
+                <dt><kbd>Space</kbd></dt><dd>점프 · 매달려 있을 때는 줄을 놓고 도약</dd>
+                <dt><kbd>우클릭</kbd> <kbd>Q</kbd></dt><dd>줄 놓기</dd>
+                <dt><kbd>R</kbd> <kbd>M</kbd></dt><dd>재시작 · 소리 켜기/끄기</dd>
+                <PowerHelp />
+              </dl>
+            </details>
+          </>
+        )}
       </div>
+      <nav className="tabbar" aria-label="메뉴">
+        {TABS.map(([k, ic, n]) => (
+          <button key={k} type="button" id={"tab-" + k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => go(k)}>
+            <i aria-hidden="true">{ic}</i><span>{n}</span>
+          </button>
+        ))}
+      </nav>
     </div>
+  );
+}
+
+function ModeCard({ id, icon, title, sub, desc, onClick, cls = "" }) {
+  return (
+    <button type="button" id={id} className={"card " + cls} onClick={onClick}>
+      <i aria-hidden="true">{icon}</i>
+      <span><b>{title}</b><small className="sub">{sub}</small><small>{desc}</small></span>
+    </button>
+  );
+}
+
+function HardNote({ info }) {
+  if (!info.hard) return null;
+  return (
+    <details className="hardnote" id="hardNote">
+      <summary>{info.master ? "마스터 모드에서 달라지는 것" : "하드 모드에서 달라지는 것"}</summary>
+      {info.master && (
+        <ul id="masterNote">
+          <li>등불 하나만 든 어둠 · 내 주변만 보인다</li>
+          <li>경비가 거의 즉시 알아채고 더 멀리 본다 · 순찰이 훨씬 빠르다</li>
+          <li>금 간 들보가 순식간에 무너진다 · 조준선이 보이지 않는다 (PC)</li>
+        </ul>
+      )}
+      <ul>
+        <li>체크포인트 깃발이 없다 · 죽으면 막 처음부터</li>
+        <li>파워업이 나오지 않는다 · 꼭 필요한 막은 예외</li>
+        <li>시야가 어둡고 좁다 · 경비가 넓게 보고 빨리 알아챈다</li>
+        <li>기록은 난이도마다 따로 남는다</li>
+      </ul>
+    </details>
   );
 }
 

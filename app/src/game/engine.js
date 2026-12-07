@@ -2304,6 +2304,12 @@ export function playBonus() { ensureAudio(); run = null; startLevel(BONUS_I, fal
 export function playDaily() { ensureAudio(); startDaily(); }
 export function playRun(a, b) { ensureAudio(); startRun(a, b); }
 export function soundClick() { ensureAudio(); toggleMute(); }
+export function setDifficulty(d) {
+  if (d === diff) return;
+  diff = d; hard = diff >= 1; master = diff === 2;
+  save.diff = diff; save.hard = hard; writeSave();
+  applyDifficulty();
+}
 export function cycleDifficulty() {
   diff = (diff + 1) % 3; hard = diff >= 1; master = diff === 2;
   save.diff = diff; save.hard = hard; writeSave();
