@@ -1,5 +1,5 @@
 // Online features backed by Supabase: rankings, the stage gallery and cloud saves.
-// The browser only calls the ra_* database functions; each write sends the player's id and secret,
+// The browser only calls the ra_* database functions; each write sends the player's id and session token,
 // which the server checks against a hash. Everything here fails quietly so the game stays playable offline.
 const API = "https://ekdisahabshzffvfytft.supabase.co/rest/v1/rpc/";
 const KEY = "sb_publishable_sDVBKQvkD_-eJqMtEV1cWw_uai1eNXo"; // publishable: safe to ship in the page
@@ -26,26 +26,30 @@ const keep = () => { try { localStorage.setItem(ACC_KEY, JSON.stringify(acc)); }
 const cred = () => ({ p_id: acc.id, p_secret: acc.secret });
 
 export const account = () => acc;
-export async function register(name) {
-  const r = await rpc("ra_register", { p_name: name });
-  acc = { id: r.id, secret: r.secret, name: String(name || "").trim().slice(0, 16) || "이름 없는 자객" };
-  keep();
+// Accounts are an ID and password. Each login gets its own session token, kept on this device.
+// Server answers {error} for expected failures (taken ID, wrong password) so they read as plain messages.
+function signedIn(r) {
+  if (!r || r.error) throw new Error(r ? r.error : "no answer");
+  acc = { id: r.id, secret: r.secret, name: r.name, username: r.username }; keep();
+  return acc;
+}
+export const signup = (user, pass, name) => rpc("ra_signup", { p_user: user, p_pass: pass, p_name: name }).then(signedIn);
+export const login = (user, pass) => rpc("ra_login", { p_user: user, p_pass: pass }).then(signedIn);
+// Accounts made before logins existed (name only) pick an ID and password here.
+export async function claim(user, pass) {
+  const r = await rpc("ra_claim", { ...cred(), p_user: user, p_pass: pass });
+  if (!r || r.error) throw new Error(r ? r.error : "no answer");
+  acc.username = r.username; keep();
   return acc;
 }
 export async function rename(name) {
   await rpc("ra_rename", { ...cred(), p_name: name });
   acc.name = name.trim().slice(0, 16); keep();
 }
-// The device link code is the whole account: id and secret. Pasting it on another device signs in there.
-export const linkCode = () => (acc ? acc.id + "." + acc.secret : "");
-export async function link(code) {
-  const [id, secret] = String(code).trim().split(".");
-  if (!/^[0-9a-f-]{36}$/.test(id || "") || !/^[0-9a-f]{36}$/.test(secret || "")) throw new Error("bad code");
-  const r = await rpc("ra_save_get", { p_id: id, p_secret: secret });
-  acc = { id, secret, name: (r && r.name) || "" }; keep();
-  return r;
+export function signOut() {
+  if (acc) rpc("ra_logout", cred()).catch(() => {});
+  acc = null; try { localStorage.removeItem(ACC_KEY); } catch (e) {}
 }
-export function signOut() { acc = null; try { localStorage.removeItem(ACC_KEY); } catch (e) {} }
 
 // Boards: "lv:<diff>:<stage>", "boss:<diff>:<k>", "bonus:<diff>" keep the fastest time; "tower:<diff>" the highest floor.
 export function submit(board, value) {
