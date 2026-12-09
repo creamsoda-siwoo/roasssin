@@ -10,12 +10,19 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// Open instantly from the cache, then fetch the latest copy in the background
-// so the next launch uses it (stale-while-revalidate).
+// The page itself is fetched from the network first (falling back to the cache offline), so a new
+// release shows up on the next open. Other files open instantly from the cache and refresh in the background.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
-  const key = req.mode === "navigate" ? "./index.html" : req;
+  if (req.mode === "navigate") {
+    e.respondWith(caches.open(CACHE).then((c) => fetch(req, { cache: "no-cache" }).then((r) => {
+      if (r.ok) c.put("./index.html", r.clone());
+      return r;
+    }).catch(() => c.match("./index.html"))));
+    return;
+  }
+  const key = req;
   e.respondWith(caches.open(CACHE).then((c) => c.match(key).then((hit) => {
     const fresh = fetch(req).then((r) => {
       if (r.ok && (req.url.startsWith(self.location.origin) || req.url.includes("fonts.g"))) c.put(key, r.clone());
