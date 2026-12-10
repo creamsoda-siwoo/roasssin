@@ -40,9 +40,14 @@ const REBUILT = [43, 58, 66, 70, 92, 98, 107, 112, 113, 119, 121, 125, 126, 127,
 function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
-    if (s && typeof s.unlocked === "number") return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1 };
+    if (s && typeof s.unlocked === "number") return normSave(s);
   } catch (e) {}
-  return { unlocked: 1, best: {}, sr: {}, bestH: {}, srH: {}, bestM: {}, srM: {}, hard: false, diff: 0, vib: true, ghost: true, stats: {}, ach: {}, mapRev: MAP_REV, story: {}, bonus: {}, boss: {}, tower: {}, bonusGhost: true };
+  // a first visit gets the same full set of fields as a loaded save (a missing field once froze the game)
+  return normSave({ unlocked: 1, mapRev: MAP_REV, vib: true, ghost: true, bonusGhost: true });
+}
+// Fills every field a save needs, so older saves and fresh ones look the same to the rest of the game.
+function normSave(s) {
+  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1 };
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
@@ -2168,7 +2173,7 @@ export const shareLink = (code) => location.origin + location.pathname + "#s=" +
 // Practice speed slows the whole game for learning a hard stage. Clears still open the next stage but leave no records.
 // Speedruns, the daily challenge and the tower always run at full speed.
 const SPEEDS = [1, 0.75, 0.5];
-const gameSpeed = () => (daily || run || tower ? 1 : save.speed);
+const gameSpeed = () => (daily || run || tower ? 1 : save.speed || 1);
 export function cycleSpeed() { save.speed = SPEEDS[(SPEEDS.indexOf(save.speed) + 1) % SPEEDS.length]; writeSave(); }
 function practiceCleared() {
   if (cur < LEVELS.length) { save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, cur + 2)); writeSave(); }
