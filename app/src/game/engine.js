@@ -3380,7 +3380,21 @@ export function attach(canvas) {
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 
   // development only (stripped from the build): lets browser tests finish a stage instantly
-  if (import.meta.env.DEV) window.__raTest = { win: () => { if (mode === "play") win(); } };
+  if (import.meta.env.DEV) window.__raTest = {
+    win: () => { if (mode === "play") win(); },
+    // a tiny bot interface: read the player, hold keys, fire the hook at a tile
+    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0 }),
+    key: (k, v) => { keys[k] = v; if (k === "Space" && v && mode === "play") jumpQueued = true; },
+    hookAt: (tx, ty) => {
+      if (mode !== "play") return;
+      const h = L.hook, o = handPos(), wx = tx * TS + TS / 2, wy = ty * TS + TS / 2, d = Math.hypot(wx - o.x, wy - o.y);
+      if (L.hooksLeft != null) { if (L.hooksLeft <= 0) return; L.hooksLeft--; }
+      Object.assign(h, { state: "flying", x: o.x, y: o.y, dx: (wx - o.x) / d, dy: (wy - o.y) / d, dist: 0, crate: null, ox: o.x, trolley: null });
+    },
+    release: () => releaseHook(),
+    play: (i) => { save.unlocked = Math.max(save.unlocked, i + 1); save.story[chapterAt(i)] = true; startLevel(i, false); },
+    count: () => LEVELS.length,
+  };
   window.addEventListener("popstate", onBack);
   window.addEventListener("pointerdown", (e) => { if (autoTimer && !(e.target && e.target.id === "bNext")) stopAutoNext(); }, true);
   window.addEventListener("keydown", onKeyDown);
