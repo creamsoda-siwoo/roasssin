@@ -27,6 +27,23 @@ function LevelTile({ lv }) {
 // Chapter holding the latest unlocked stage.
 const chapterOf = (info) => Math.max(0, info.chapters.findIndex((c) => info.next - 1 >= c.a && info.next - 1 < c.b));
 
+// Type a stage number and go straight there (600 stages are a lot of scrolling on a phone).
+function JumpTo({ info }) {
+  const [n, setN] = useState("");
+  const [err, setErr] = useState("");
+  const go = () => { const e = game.playNumber(n); setErr(e); if (!e) setN(""); };
+  return (
+    <form className="jumpto" onSubmit={(e) => { e.preventDefault(); go(); }}>
+      <label htmlFor="jumpNum">막 번호로 바로 가기</label>
+      <div className="inrow">
+        <input id="jumpNum" type="number" inputMode="numeric" min={1} max={info.levels.length} placeholder={`1–${info.next}`} value={n} onChange={(e) => { setN(e.target.value); setErr(""); }} />
+        <button type="submit" id="jumpGo" disabled={!n}>가기</button>
+      </div>
+      {err && <p className="note bad" id="jumpErr">{err}</p>}
+    </form>
+  );
+}
+
 // Bottom tabs of the menu, sized for thumbs on a phone.
 const TABS = [["play", "▶", "플레이"], ["modes", "⚔", "모드"], ["online", "🌐", "온라인"], ["more", "☰", "더보기"]];
 
@@ -64,6 +81,11 @@ function Menu({ info, shown, touch, muted, install, tab }) {
               <b>{`제${info.next}막`}<em>{info.levels[info.next - 1] ? info.levels[info.next - 1].name : ""}</em></b>
               <small>{cur ? `제${cur.k + 1}장 · ${cur.title} · 깬 막 ${cur.clear}/${cur.b - cur.a}` : ""}</small>
             </button>
+            {info.last && (
+              <button type="button" className="lastplay" id="bLast" onClick={() => game.playLevel(info.last.i)}>
+                ↺ 방금 하던 <b>제{info.last.i + 1}막</b> {info.last.name}
+              </button>
+            )}
             <p className="startotal" id="starTotal">{info.starTotal}</p>
             <div className="seg" role="radiogroup" aria-label="난이도">
               {["일반", "하드", "마스터"].map((n, d) => (
@@ -88,6 +110,7 @@ function Menu({ info, shown, touch, muted, install, tab }) {
                 </button>
               ))}
             </div>
+            <JumpTo info={info} />
             {chap >= 0 && (
               <p className="chaphead" id="chapHead">
                 제{chap + 1}장 · {info.chapters[chap].title}
@@ -143,6 +166,7 @@ function Menu({ info, shown, touch, muted, install, tab }) {
                 <button id="bSpeed" type="button" onClick={game.cycleSpeed}><span>게임 속도 <small>느리면 기록이 남지 않는다</small></span><b>{info.speed}%</b></button>
                 <button id="bSkin" type="button" onClick={game.nextSkin}><span>스카프</span><b style={{ color: info.skin.color || undefined }}>{info.skin.label}</b></button>
                 <Toggle id="bGhost" k="ghost" label="고스트" info={info} />
+                <Toggle id="bAuto" k="autoNext" label={<>자동으로 다음 막 <small>깨면 3초 뒤 바로 시작</small></>} info={info} />
                 <Toggle id="bBig" k="big" label="큰 버튼" info={info} touchOnly />
                 <Toggle id="bLeft" k="left" label="왼손 모드" info={info} touchOnly />
                 <Toggle id="bFade" k="fade" label="버튼 투명" info={info} touchOnly />

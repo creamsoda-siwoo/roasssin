@@ -384,3 +384,11 @@ body.touch .setlist button.touch-only { display: flex; }
 .passrow { display: flex; gap: 8px; }
 .passrow input { flex: 1; }
 .passrow .see { flex: none; min-width: 64px; font-size: 14px; }
+/* convenience 2: last-played shortcut, jump-to-number, auto-next countdown */
+.lastplay { display: block; width: 100%; text-align: left; font-size: 14px; padding: 10px 14px; border-radius: 12px; color: var(--paper-dim); }
+.lastplay b { color: var(--paper); margin: 0 4px; }
+.jumpto { display: grid; gap: 6px; }
+.jumpto label { font-size: 13px; color: var(--paper-dim); }
+.jumpto input { font: inherit; font-size: 16px; color: var(--paper); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+.jumpto button { min-width: 72px; }
+.autonote { margin: 10px 0 0; font-size: 14px; color: var(--paper-dim); text-align: center; }

@@ -47,7 +47,7 @@ function loadSave() {
 }
 // Fills every field a save needs, so older saves and fresh ones look the same to the rest of the game.
 function normSave(s) {
-  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1 };
+  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1 };
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
@@ -224,6 +224,7 @@ function onKeyDown(e) {
   } else if (mode === "story") {
     if (e.code === "Enter" || e.code === "Space" || e.code === "Escape") { e.preventDefault(); storyContinue(); }
   } else if (mode === "win" && !(run && !run.done)) {
+    if (autoTimer && e.code !== "Enter" && e.code !== "Space") { stopAutoNext(); return; }
     if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); winNext(); }
     if (e.code === "KeyR") winRetry();
     if (e.code === "Escape") showMenu();
@@ -1817,6 +1818,7 @@ function nextLevel() {
 }
 // Normal play opens each chapter with its story the first time; speedruns and the daily challenge skip it.
 function beginLevel(i) {
+  if (i >= 0 && i < LEVELS.length && !run && !daily && save.last !== i) { save.last = i; writeSave(); }
   const c = chapterAt(i);
   if (c >= 0 && !save.story[c] && !run && !daily) showStory(c, () => startLevel(i, false));
   else startLevel(i, false);
@@ -1855,9 +1857,28 @@ function startDaily() {
   toast(`오늘의 도전 · ${DAILY_MODS[daily.mod].name} · ${DAILY_MODS[daily.mod].desc}`);
 }
 function showWin(w) {
-  update("win", w);
+  stopAutoNext();
+  update("win", { auto: 0, ...w });
   setState({ overlay: "win", hudShown: false });
 }
+// "Auto next stage" setting: after a campaign clear, count down and go on unless the player touches anything.
+let autoTimer = 0;
+function startAutoNext() {
+  let n = 3;
+  update("win", { auto: n });
+  autoTimer = setInterval(() => {
+    if (mode !== "win") { stopAutoNext(); return; }
+    n--;
+    if (n > 0) update("win", { auto: n });
+    else { stopAutoNext(); winNext(); }
+  }, 1000);
+}
+function stopAutoNext() {
+  if (!autoTimer) return;
+  clearInterval(autoTimer); autoTimer = 0;
+  update("win", { auto: 0 });
+}
+export const cancelAutoNext = stopAutoNext;
 function dailyCleared() {
   const d = save.daily, t = runTime, first = save.dailyLast !== d.date;
   if (first) { save.streak = save.dailyLast === dayKey(-1) ? save.streak + 1 : 1; save.dailyLast = d.date; }
@@ -2000,6 +2021,7 @@ function win() {
     best: (better ? runTime : prev.time).toFixed(1) + "초" + (better && prev ? " ★" : ""),
     next: last ? "메뉴로" : "다음 막", retry: "다시 하기", menuBtn: true,
   });
+  if (save.autoNext && !last) startAutoNext();
 }
 // The bonus keeps one record per difficulty and never touches campaign progress or stars.
 function bonusCleared() {
@@ -2244,6 +2266,7 @@ export function menuInfo() {
   const nextSkin = SKINS.find((s2) => s2.need > have);
   return {
     next,
+    last: save.last >= 0 && save.last < next - 1 ? { i: save.last, name: LEVELS[save.last].name } : null,
     cont: next > 1 ? `이어하기 · ${ACTS[next - 1]}` : "시작하기",
     daily: `오늘의 도전 · ${ACTS[dd.lvl]} · ${DAILY_MODS[dd.mod].name}` + (save.dailyLast === dd.date ? " ✓" : ""),
     diffName: DIFF_NAME[diff], hard, master,
@@ -2251,7 +2274,7 @@ export function menuInfo() {
     starTotal: `모은 별 ★ ${have}` + (nextSkin ? ` · 다음 스카프(${nextSkin.name})까지 ${nextSkin.need - have}개` : " · 모든 스카프를 얻었다"),
     skin: { label: sk.name + " · " + sk.desc, color: sk.color === "rainbow" ? "" : sk.color },
     speed: Math.round(save.speed * 100), diff,
-    settings: { big: !!save.big, left: !!save.left, fade: !!save.fade, vib: !!save.vib, ghost: !!save.ghost },
+    settings: { big: !!save.big, left: !!save.left, fade: !!save.fade, vib: !!save.vib, ghost: !!save.ghost, autoNext: !!save.autoNext },
     levels: LEVELS.map((lv, i) => {
       const locked = i >= save.unlocked, best = bestTable()[i];
       return { i, name: lv.name, locked, best: best ? best.time : null, stars: best ? best.stars || 1 : 0 };
@@ -2308,6 +2331,14 @@ function playStats() {
   ];
 }
 export function playLevel(i) { ensureAudio(); beginLevel(i); }
+// Opens a stage by its number (1-based), if it is unlocked. Returns an error message, or "".
+export function playNumber(n) {
+  const i = Math.floor(Number(n)) - 1;
+  if (!(i >= 0 && i < LEVELS.length)) return `1–${LEVELS.length}막 사이 번호를 넣어라`;
+  if (i >= save.unlocked) return `제${i + 1}막은 아직 잠겨 있다 · 지금은 ${Math.min(LEVELS.length, save.unlocked)}막까지`;
+  playLevel(i);
+  return "";
+}
 export function playContinue() { ensureAudio(); beginLevel(Math.min(LEVELS.length, save.unlocked) - 1); }
 export function playBonus() { ensureAudio(); run = null; startLevel(BONUS_I, false); }
 export function playDaily() { ensureAudio(); startDaily(); }
@@ -3296,7 +3327,10 @@ export function attach(canvas) {
   window.addEventListener("orientationchange", () => setTimeout(resize, 150));
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 
+  // development only (stripped from the build): lets browser tests finish a stage instantly
+  if (import.meta.env.DEV) window.__raTest = { win: () => { if (mode === "play") win(); } };
   window.addEventListener("popstate", onBack);
+  window.addEventListener("pointerdown", (e) => { if (autoTimer && !(e.target && e.target.id === "bNext")) stopAutoNext(); }, true);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });

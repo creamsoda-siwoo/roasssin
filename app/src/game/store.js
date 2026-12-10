@@ -10,7 +10,7 @@ let state = {
   toast: { msg: "", bad: false, show: false },
   card: { act: "", name: "", show: false },
   pause: { act: "" },
-  win: { act: "", title: "", stars: null, starNote: "", time: "", deaths: 0, best: "", next: "다음 막", retry: "다시 하기", menuBtn: true },
+  win: { act: "", title: "", stars: null, starNote: "", time: "", deaths: 0, best: "", next: "다음 막", retry: "다시 하기", menuBtn: true, auto: 0 },
   install: { shown: false, note: "", noteShown: false },
   story: { label: "", title: "", lines: [], n: 0 },
   stickReset: 0,

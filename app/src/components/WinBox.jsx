@@ -23,10 +23,11 @@ function WinBox({ shown, win }) {
           <div><span>최고 기록</span><b id="wBest">{win.best}</b></div>
         </div>
         <div className="row">
-          <button className="primary" id="bNext" type="button" ref={nextRef} onClick={game.winNext}><kbd>Enter</kbd> {win.next}</button>
+          <button className="primary" id="bNext" type="button" ref={nextRef} onClick={game.winNext}><kbd>Enter</kbd> {win.next}{win.auto > 0 ? ` · ${win.auto}` : ""}</button>
           <button id="bRetry" type="button" onClick={game.winRetry}>{win.retry}</button>
           <button id="bWinMenu" type="button" hidden={!win.menuBtn} onClick={game.showMenu}>메뉴</button>
         </div>
+        {win.auto > 0 && <p className="autonote" id="wAuto">{win.auto}초 뒤 다음 막 · <button type="button" className="linkbtn" onClick={game.cancelAutoNext}>멈추기</button></p>}
       </div>
     </div>
   );
