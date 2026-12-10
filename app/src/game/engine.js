@@ -57,14 +57,6 @@ const save = loadSave();
 
 // The whole save as plain data, for the cloud save.
 export const exportSave = () => JSON.parse(JSON.stringify(save));
-// Replaces the save with another one (a cloud download) and restarts. Returns an error message, or "".
-export function importSave(data) {
-  if (!data || typeof data.unlocked !== "number" || typeof data.best !== "object") return "진행 기록이 들어 있지 않은 저장이다.";
-  data.unlocked = Math.max(1, Math.min(LEVELS.length, Math.floor(data.unlocked)));
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { return "이 브라우저에는 저장할 수 없다."; }
-  setTimeout(() => location.reload(), 600); // loadSave() and the map migration run on the fresh start
-  return "";
-}
 // Daily challenge: one stage and one twist per calendar day; clearing it on consecutive days builds a streak.
 const DAILY_MODS = [
   { name: "저중력", desc: "몸이 가볍다 · 중력 70%" },
@@ -1990,6 +1982,7 @@ function checkAchievements() {
   toast(fresh.length > 3 ? `업적 ${fresh.length}개 달성` : `업적 달성 · ${fresh.map((a) => a.name).join(", ")}`);
 }
 function win() {
+  setTimeout(() => cloudAutoSave(), 0); // records written below get pushed a few seconds later
   setMode("win");
   sfx.win();
   if (runDeaths === 0) { bump("clean"); save.stats.cleanBest = Math.max(save.stats.cleanBest || 0, save.stats.clean); }
@@ -2239,10 +2232,69 @@ function postScore(boardKey, value, unit) {
 }
 // While signed in, the save goes up to the cloud at most every two minutes, whenever the menu opens.
 let lastCloud = 0;
-function cloudAutoSave() {
-  if (!online.account() || Date.now() - lastCloud < 120000) return;
-  lastCloud = Date.now();
-  online.cloudPut(exportSave()).catch(() => { lastCloud = 0; });
+// ---------- cloud sync ----------
+// Two copies of a save (this device and the cloud) are merged rather than one replacing the other,
+// so logging in never loses records from either side. Every rule keeps the better value, so merging
+// the same saves again changes nothing.
+const faster = (x, y) => (!x ? y : !y ? x : y.time < x.time ? y : x);
+function mergeTimes(a, b) { const o = { ...a }; for (const k in b) o[k] = faster(a[k], b[k]); return o; }
+function mergeBest(a, b) {
+  const o = { ...a };
+  for (const k in b) { const w = faster(a[k], b[k]); o[k] = { ...w, stars: Math.max((a[k] && a[k].stars) || 0, (b[k] && b[k].stars) || 0) }; }
+  return o;
+}
+const mergeMax = (a, b) => { const o = { ...a }; for (const k in b) if (typeof b[k] === "number") o[k] = Math.max(o[k] || 0, b[k]); return o; };
+function mergeSaves(a, cloud) {
+  const b = normSave(JSON.parse(JSON.stringify(cloud)));
+  // a cloud copy from before some stages were rebuilt: drop its records for those stages, as loadSave does
+  if (b.mapRev < MAP_REV) for (const n of REBUILT) {
+    for (const tbl of [b.best, b.bestH, b.bestM]) delete tbl[n - 1];
+    for (const tbl of [b.sr, b.srH, b.srM]) for (const k in tbl) { const [x, y] = k.split("-").map(Number); if (x <= n - 1 && n - 1 <= y) delete tbl[k]; }
+  }
+  const newer = (b.dailyLast || "") > (a.dailyLast || "") ? b : a;
+  return {
+    ...a, // settings (buttons, sound, skin, difficulty) stay as this device has them
+    unlocked: Math.min(LEVELS.length, Math.max(a.unlocked, b.unlocked)),
+    best: mergeBest(a.best, b.best), bestH: mergeBest(a.bestH, b.bestH), bestM: mergeBest(a.bestM, b.bestM),
+    sr: mergeTimes(a.sr, b.sr), srH: mergeTimes(a.srH, b.srH), srM: mergeTimes(a.srM, b.srM),
+    bonus: mergeTimes(a.bonus, b.bonus), boss: mergeTimes(a.boss, b.boss),
+    tower: mergeMax(a.tower, b.tower), stats: mergeMax(a.stats, b.stats),
+    ach: { ...b.ach, ...a.ach }, story: { ...b.story, ...a.story },
+    dailyLast: newer.dailyLast, streak: newer.streak,
+    daily: a.daily && b.daily && a.daily.date === b.daily.date && b.daily.best !== null && (a.daily.best === null || b.daily.best < a.daily.best) ? { ...a.daily, best: b.daily.best } : a.daily,
+    mapRev: MAP_REV,
+  };
+}
+// Pulls the cloud copy, merges it into this device's save, and pushes the result back.
+// Resolves to "" or an error message; quiet when nobody is logged in.
+let syncing = null;
+export function cloudSync() {
+  if (!online.account()) return Promise.resolve("");
+  if (syncing) return syncing;
+  syncing = online.cloudGet().then((r) => {
+    if (r && r.data && typeof r.data.unlocked === "number") {
+      const before = save.unlocked, merged = mergeSaves(save, r.data);
+      Object.assign(save, merged);
+      writeSave();
+      if (save.unlocked > before) toast(`클라우드 기록을 합쳤다 · ${save.unlocked - 1}막까지 깸`);
+    }
+    lastCloud = Date.now(); dirty = false;
+    return online.cloudPut(exportSave()).then(() => "");
+  }).catch((e) => (e && e.message) || "sync failed").finally(() => { syncing = null; });
+  return syncing;
+}
+// After progress changes, push to the cloud a few seconds later (or right away when the app is hidden).
+let dirty = false, pushTimer = 0;
+function cloudAutoSave(now) {
+  if (!online.account()) return;
+  dirty = true;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(cloudPush, now ? 0 : 5000);
+}
+function cloudPush() {
+  if (!dirty || !online.account()) return;
+  dirty = false; lastCloud = Date.now();
+  online.cloudPut(exportSave()).catch(() => { dirty = true; });
 }
 export function playBoss(k) { ensureAudio(); run = null; startLevel(BOSS_I(k), false); }
 export function showMenu() {
@@ -3337,6 +3389,7 @@ export function attach(canvas) {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) { if (mode === "play" || mode === "pause") keepAwake(true); return; }
     if (mode === "play") pauseGame();
+    if (dirty) cloudPush();
     for (const k in keys) keys[k] = false;
     resetTouch(); touchAim = null;
   });
@@ -3383,6 +3436,7 @@ export function attach(canvas) {
 
   setState({ touch: touchMode });
   showMenu();
+  setTimeout(cloudSync, 1500); // bring in records made on the account's other devices
   const m = /[#&]s=([\w.-]+)/.exec(location.hash);
   if (m) {
     history.replaceState(null, "", location.pathname + location.search); // a reload goes back to the menu

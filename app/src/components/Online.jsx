@@ -25,7 +25,7 @@ export default function Online({ info }) {
           {status === "ok" ? "● 서버 연결됨" : status === "down" ? "● 연결 안 됨 · 다시 시도" : "● 확인 중…"}
         </button>
       </div>
-      {!acc ? <SignIn onDone={(a, fresh) => { setAcc(a); say(`어서 와라, ${a.name}`); if (!fresh) offerCloud(say); }} say={say} fail={fail} /> : (
+      {!acc ? <SignIn onDone={(a) => { setAcc(a); say(`어서 와라, ${a.name}`); game.cloudSync().then((err) => err && say("기록 동기화를 못 했다 · 저장 탭에서 다시 해 보라", true)); }} say={say} fail={fail} /> : (
         <>
           <p className="who">자객 <b>{acc.name}</b></p>
           <div className="seg" role="tablist">
@@ -54,17 +54,6 @@ const AUTH_ERR = {
 };
 const authFail = (say, fail) => (e) => (AUTH_ERR[e && e.message] ? say(AUTH_ERR[e.message], true) : fail(e));
 const USER_RE = /^[a-z0-9_]{3,16}$/;
-
-// After logging in on a device, bring the cloud save down if it is further along than this one.
-function offerCloud(say) {
-  online.cloudGet().then((r) => {
-    const here = game.exportSave().unlocked;
-    if (r && r.data && r.data.unlocked > here && confirm(`클라우드에 ${r.data.unlocked - 1}막까지 깬 저장이 있다. 이 기기(${here - 1}막)를 그것으로 바꿀까?`)) {
-      const err = game.importSave(r.data);
-      say(err || "클라우드 저장을 불러왔다. 다시 시작한다…", !!err);
-    }
-  }, () => {});
-}
 
 function SignIn({ onDone, say, fail }) {
   const [mode, setMode] = useState("login"); // login | signup
@@ -222,21 +211,18 @@ function Gallery({ fail, say }) {
 
 function Cloud({ say, fail }) {
   const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
   const refresh = () => online.cloudGet().then(setInfo, (e) => { setInfo({ err: true }); fail(e); });
   useEffect(() => { refresh(); }, []);
-  const up = () => online.cloudPut(game.exportSave()).then(() => { say("클라우드에 저장했다"); refresh(); }, fail);
-  const down = () => {
-    if (!info || !info.data) return;
-    if (!confirm("이 기기의 진행 상황을 클라우드 저장으로 바꿉니다. 계속할까요?")) return;
-    const err = game.importSave(info.data);
-    say(err || "불러왔다. 다시 시작한다…", !!err);
+  const sync = () => {
+    setBusy(true);
+    game.cloudSync().then((err) => { if (err) fail(new Error(err)); else say("기록을 합쳐서 저장했다"); refresh(); }).finally(() => setBusy(false));
   };
   return (
     <div className="oncard">
       <p className="cloudat" id="onCloudAt">{!info ? "확인하는 중…" : info.err ? "클라우드를 확인하지 못했다" : info.data ? <>☁ 마지막 저장 <b>{fmtDate(info.updated_at)}</b> · {Math.max(0, info.data.unlocked - 1)}막까지 깸</> : "아직 클라우드에 저장된 것이 없다"}</p>
-      <button type="button" className="primary big" id="onUp" onClick={up}>지금 클라우드에 저장</button>
-      <button type="button" className="big" id="onDown" disabled={!info || !info.data} onClick={down}>클라우드에서 불러오기</button>
-      <p className="note">로그인해 있으면 메뉴로 돌아올 때마다 자동으로 저장된다. 새 폰에서는 같은 아이디로 로그인하면 불러올지 물어본다.</p>
+      <button type="button" className="primary big" id="onSync" disabled={busy} onClick={sync}>{busy ? "동기화하는 중…" : "지금 동기화"}</button>
+      <p className="note">기록은 자동으로 저장된다: 로그인할 때, 게임을 열 때, 막을 깬 뒤, 앱을 내릴 때. 이 기기와 클라우드의 기록은 덮어쓰지 않고 합쳐진다 · 더 많이 연 막, 더 빠른 기록, 더 많은 별이 남는다.</p>
     </div>
   );
 }
