@@ -39,8 +39,8 @@ export default function App() {
         <div className="act" id="cAct">{s.card.act}</div>
         <div className="t" id="cName">{s.card.name}</div>
       </div>
-      <Menu info={info} shown={s.overlay === "menu"} touch={s.touch} muted={s.muted} install={s.install} />
-      <PauseBox shown={s.overlay === "pause"} act={s.pause.act} />
+      <Menu info={info} shown={s.overlay === "menu"} touch={s.touch} muted={s.muted} install={s.install} tab={s.menuTab} />
+      <PauseBox shown={s.overlay === "pause"} act={s.pause.act} muted={s.muted} touch={s.touch} vib={info.settings.vib} />
       <WinBox shown={s.overlay === "win"} win={s.win} />
       <StoryBox shown={s.overlay === "story"} story={s.story} />
       <Editor shown={s.overlay === "editor"} />

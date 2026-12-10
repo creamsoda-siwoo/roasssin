@@ -372,3 +372,15 @@ body.touch .setlist button.touch-only { display: flex; }
 .note.bad { color: var(--vermilion); }
 .linkbtn { background: none; border: 0; padding: 0; min-height: 0; color: var(--rope); font: inherit; text-decoration: underline; cursor: pointer; }
 .linkbtn:hover { background: none; color: var(--paper); }
+/* convenience: stage filter, pause quick settings, show-password */
+.secthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.filt { font-size: 13px; padding: 6px 12px; min-height: 34px; border-radius: 999px; }
+.filt.on { background: var(--rope); border-color: var(--rope); color: #1a1208; }
+.filt.on:hover { color: #1a1208; }
+.levels .note.empty { grid-column: 1 / -1; text-align: center; padding: 14px 0; }
+.pquick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.pquick button { font-size: 14px; min-height: 40px; padding: 6px 14px; border-radius: 999px; }
+.pquick button.on { border-color: var(--teal); }
+.passrow { display: flex; gap: 8px; }
+.passrow input { flex: 1; }
+.passrow .see { flex: none; min-width: 64px; font-size: 14px; }

@@ -14,6 +14,8 @@ let state = {
   install: { shown: false, note: "", noteShown: false },
   story: { label: "", title: "", lines: [], n: 0 },
   stickReset: 0,
+  // the menu's bottom tab; kept for the browser session so a reload reopens the same tab
+  menuTab: (() => { try { return ["play", "modes", "online", "more"].includes(sessionStorage.getItem("ra-tab")) ? sessionStorage.getItem("ra-tab") : "play"; } catch (e) { return "play"; } })(),
 };
 const listeners = new Set();
 

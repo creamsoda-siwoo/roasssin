@@ -73,6 +73,7 @@ function SignIn({ onDone, say, fail }) {
   const [pass2, setPass2] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [see, setSee] = useState(false);
   const u = user.trim().toLowerCase();
   const problem = mode === "login" ? (!u || !pass ? " " : "")
     : !USER_RE.test(u) ? (u ? AUTH_ERR.bad_user : " ") : pass.length < 6 ? (pass ? AUTH_ERR.bad_pass : " ") : pass !== pass2 ? (pass2 ? "비밀번호 확인이 다르다" : " ") : "";
@@ -99,9 +100,12 @@ function SignIn({ onDone, say, fail }) {
       )}
       <form className="authform" onSubmit={(e) => { e.preventDefault(); go(); }}>
         <input id="onUser" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={16} placeholder="아이디" value={user} onChange={(e) => setUser(e.target.value)} onKeyDown={enter} />
-        <input id="onPass" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} maxLength={72} placeholder={mode === "login" ? "비밀번호" : "비밀번호 (6자 이상)"} value={pass} onChange={(e) => setPass(e.target.value)} onKeyDown={enter} />
+        <div className="passrow">
+          <input id="onPass" type={see ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} maxLength={72} placeholder={mode === "login" ? "비밀번호" : "비밀번호 (6자 이상)"} value={pass} onChange={(e) => setPass(e.target.value)} onKeyDown={enter} />
+          <button type="button" id="onSee" className="see" aria-pressed={see} aria-label={see ? "비밀번호 숨기기" : "비밀번호 보기"} onClick={() => setSee(!see)}>{see ? "숨기기" : "보기"}</button>
+        </div>
         {mode === "signup" && <>
-          <input id="onPass2" type="password" autoComplete="new-password" maxLength={72} placeholder="비밀번호 확인" value={pass2} onChange={(e) => setPass2(e.target.value)} onKeyDown={enter} />
+          <input id="onPass2" type={see ? "text" : "password"} autoComplete="new-password" maxLength={72} placeholder="비밀번호 확인" value={pass2} onChange={(e) => setPass2(e.target.value)} onKeyDown={enter} />
           <input id="onName" maxLength={16} placeholder="자객 이름 · 랭킹에 보인다 (비우면 아이디)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={enter} />
         </>}
         {problem.trim() && <p className="note bad" id="onHint">{problem}</p>}

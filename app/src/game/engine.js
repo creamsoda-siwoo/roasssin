@@ -245,7 +245,30 @@ function setTouchMode(on) {
 function setMode(m) {
   mode = m;
   if (getState().mode !== m) setState({ mode: m });
+  if (m !== "menu") armBack();
 }
+
+// Phone back button / back swipe: steps back inside the game instead of leaving the page.
+// One extra history entry stands in front of the page while anything but the bare menu is open.
+let backArmed = false, exitWarned = 0;
+export function armBack() {
+  if (backArmed) return;
+  try { history.pushState({ ra: 1 }, ""); backArmed = true; } catch (e) {}
+}
+function onBack() {
+  backArmed = false;
+  if (mode === "play" || mode === "dead") { pauseGame(); armBack(); }
+  else if (mode === "pause" || mode === "story" || mode === "win" || mode === "editor") showMenu();
+  else if (mode === "menu") {
+    // the menu shows a sub-tab: go back to the play tab first
+    if (getState().menuTab !== "play") { setState({ menuTab: "play" }); return; }
+    if (Date.now() - exitWarned > 2500) { exitWarned = Date.now(); toast("한 번 더 누르면 게임을 나간다"); armBack(); }
+    else history.back();
+  }
+}
+export function setMenuTab(t) { setState({ menuTab: t }); if (t !== "play") armBack(); try { sessionStorage.setItem("ra-tab", t); } catch (e) {} }
+// A short look at the stage's hint again, from the pause screen.
+export function hintAgain() { resumeGame(); showHint(); }
 
 // virtual stick and buttons (rendered by React, driven from here): left/right moves, up/down reels the rope
 export function stickMove(dx, dy) {
@@ -3273,6 +3296,7 @@ export function attach(canvas) {
   window.addEventListener("orientationchange", () => setTimeout(resize, 150));
   if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
 
+  window.addEventListener("popstate", onBack);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", (e) => { keys[e.code] = false; });
   window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });

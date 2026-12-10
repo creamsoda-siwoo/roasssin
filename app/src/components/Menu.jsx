@@ -30,10 +30,9 @@ const chapterOf = (info) => Math.max(0, info.chapters.findIndex((c) => info.next
 // Bottom tabs of the menu, sized for thumbs on a phone.
 const TABS = [["play", "▶", "플레이"], ["modes", "⚔", "모드"], ["online", "🌐", "온라인"], ["more", "☰", "더보기"]];
 
-function Menu({ info, shown, touch, muted, install }) {
+function Menu({ info, shown, touch, muted, install, tab }) {
   // the stage list shows one chapter at a time (-1 = every stage); reopen on the current chapter
   const [chap, setChap] = useState(() => chapterOf(info));
-  const [tab, setTab] = useState("play");
   useEffect(() => { if (shown) setChap(chapterOf(info)); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   // keep the selected chapter tab in view in the scrolling tab row
   useEffect(() => {
@@ -43,8 +42,12 @@ function Menu({ info, shown, touch, muted, install }) {
     return () => cancelAnimationFrame(id);
   }, [shown, chap, tab]);
   // a new tab starts at the top of the page
-  const go = (t) => { setTab(t); const m = document.getElementById("menu"); if (m) m.scrollTop = 0; };
-  const shownLevels = chap < 0 ? info.levels : info.levels.slice(info.chapters[chap].a, info.chapters[chap].b);
+  // stages that still have stars to win (cleared with fewer than three, or open but not cleared)
+  const [need, setNeed] = useState(false);
+  useEffect(() => { if (shown && tab !== "play") game.armBack(); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = (t) => { game.setMenuTab(t); const m = document.getElementById("menu"); if (m) m.scrollTop = 0; };
+  const chapLevels = chap < 0 ? info.levels : info.levels.slice(info.chapters[chap].a, info.chapters[chap].b);
+  const shownLevels = need ? chapLevels.filter((lv) => !lv.locked && !(lv.best !== null && lv.stars >= 3)) : chapLevels;
   const cur = info.chapters[chapterOf(info)];
 
   return (
@@ -69,7 +72,10 @@ function Menu({ info, shown, touch, muted, install }) {
               ))}
             </div>
             <HardNote info={info} />
-            <h2 className="sect">막 고르기</h2>
+            <div className="secthead">
+              <h2 className="sect">막 고르기</h2>
+              <button type="button" id="bNeed" className={"filt" + (need ? " on" : "")} aria-pressed={need} onClick={() => setNeed(!need)}>★ 별 덜 모은 막만</button>
+            </div>
             <div className="chaptabs" id="chapTabs" role="tablist" aria-label="장 고르기">
               <button type="button" role="tab" id="ch-1" aria-selected={chap < 0} className={"chtab all" + (chap < 0 ? " on" : "")} onClick={() => setChap(-1)}>
                 <b>전체</b><small>{info.levels.length}막</small>
@@ -90,6 +96,7 @@ function Menu({ info, shown, touch, muted, install }) {
             )}
             <div className="levels" id="levelList">
               {shownLevels.map((lv) => <LevelTile key={lv.i} lv={lv} />)}
+              {need && shownLevels.length === 0 && <p className="note empty">{chap < 0 ? "열린 막의 별을 모두 모았다" : "이 장의 별을 모두 모았다"} ★</p>}
             </div>
           </>
         )}
