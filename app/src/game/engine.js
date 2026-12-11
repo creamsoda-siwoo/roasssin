@@ -47,7 +47,7 @@ function loadSave() {
 }
 // Fills every field a save needs, so older saves and fresh ones look the same to the rest of the game.
 function normSave(s) {
-  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1 };
+  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1, lastAt: typeof s.lastAt === "number" ? s.lastAt : 0 };
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
@@ -1810,7 +1810,7 @@ function nextLevel() {
 }
 // Normal play opens each chapter with its story the first time; speedruns and the daily challenge skip it.
 function beginLevel(i) {
-  if (i >= 0 && i < LEVELS.length && !run && !daily && save.last !== i) { save.last = i; writeSave(); }
+  if (i >= 0 && i < LEVELS.length && !run && !daily && (save.last !== i || Date.now() - save.lastAt > 60000)) { save.last = i; save.lastAt = Date.now(); writeSave(); cloudAutoSave(); }
   const c = chapterAt(i);
   if (c >= 0 && !save.story[c] && !run && !daily) showStory(c, () => startLevel(i, false));
   else startLevel(i, false);
@@ -2261,6 +2261,8 @@ function mergeSaves(a, cloud) {
     tower: mergeMax(a.tower, b.tower), stats: mergeMax(a.stats, b.stats),
     ach: { ...b.ach, ...a.ach }, story: { ...b.story, ...a.story },
     dailyLast: newer.dailyLast, streak: newer.streak,
+    // the stage you were last on: whichever device played more recently
+    ...(b.lastAt > a.lastAt && b.last < LEVELS.length ? { last: b.last, lastAt: b.lastAt } : {}),
     daily: a.daily && b.daily && a.daily.date === b.daily.date && b.daily.best !== null && (a.daily.best === null || b.daily.best < a.daily.best) ? { ...a.daily, best: b.daily.best } : a.daily,
     mapRev: MAP_REV,
   };
@@ -3383,7 +3385,7 @@ export function attach(canvas) {
   if (import.meta.env.DEV) window.__raTest = {
     win: () => { if (mode === "play") win(); },
     // a tiny bot interface: read the player, hold keys, fire the hook at a tile
-    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0, mvy: L.movers.length ? mvY(0) : 0, g: L.guards.map((g) => [+(g.x / TS).toFixed(2), g.dir, g.alive ? 1 : 0]), keys: L.player.keys }),
+    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0, mvy: L.movers.length ? mvY(0) : 0, g: L.guards.map((g) => [+(g.x / TS).toFixed(2), g.dir, g.alive ? 1 : 0]), keys: L.player.keys, hz: [...L.arrows.flatMap((a) => arrowBoxes(a, runTime)), ...L.saws.map((w) => sawBox(w, runTime))].map((b) => [+(b.x / TS).toFixed(2), +((b.x + b.w) / TS).toFixed(2), +(b.y / TS).toFixed(2)]) }),
     key: (k, v) => { keys[k] = v; if (k === "Space" && v && mode === "play") jumpQueued = true; },
     hookAt: (tx, ty) => {
       if (mode !== "play") return;
