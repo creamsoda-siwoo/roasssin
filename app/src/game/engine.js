@@ -3383,7 +3383,7 @@ export function attach(canvas) {
   if (import.meta.env.DEV) window.__raTest = {
     win: () => { if (mode === "play") win(); },
     // a tiny bot interface: read the player, hold keys, fire the hook at a tile
-    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0 }),
+    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0, mvy: L.movers.length ? mvY(0) : 0, g: L.guards.map((g) => [+(g.x / TS).toFixed(2), g.dir, g.alive ? 1 : 0]), keys: L.player.keys }),
     key: (k, v) => { keys[k] = v; if (k === "Space" && v && mode === "play") jumpQueued = true; },
     hookAt: (tx, ty) => {
       if (mode !== "play") return;
