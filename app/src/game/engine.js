@@ -356,7 +356,7 @@ function buildLevel(i) {
   const def = lvAt(i);
   const rows = def.map;
   const H = rows.length, W = Math.max(...rows.map((r) => r.length));
-  const st = { i, W, H, grid: [], crates: [], guards: [], keys: [], plates: [], portals: { O: [], Q: [] }, flags: [], powers: [], coins: [], vents: [], crushers: [], arrows: [], saws: [], movers: [], icicles: [], lamps: [], bz: { Z: true, z: false }, lampSee: 0, chase: null, checkpoint: null, exit: null, flip: false, plateOpen: false, particles: [], crack: {}, regrow: {}, start: { x: 64, y: 64 }, needKey: false, msgCool: 0, sky: null, layer: null };
+  const st = { i, W, H, grid: [], crates: [], guards: [], keys: [], plates: [], portals: { O: [], Q: [] }, flags: [], powers: [], coins: [], vents: [], crushers: [], arrows: [], barrels: [], saws: [], movers: [], icicles: [], lamps: [], bz: { Z: true, z: false }, lampSee: 0, chase: null, checkpoint: null, exit: null, flip: false, plateOpen: false, particles: [], crack: {}, regrow: {}, start: { x: 64, y: 64 }, needKey: false, msgCool: 0, sky: null, layer: null };
   for (let y = 0; y < H; y++) {
     const row = [];
     for (let x = 0; x < W; x++) {
@@ -396,6 +396,7 @@ function buildLevel(i) {
       else if (c === "=" || c === "|") { st.movers.push({ tx: x, ty: y, vert: c === "|", a: -1, b: -1 }); c = " "; }
       else if (c === "@" || c === "%") { st.saws.push({ tx: x, ty: y, vert: c === "%", a: -1, b: -1 }); c = " "; }
       else if (c === "R" || c === "r") st.arrows.push({ tx: x, ty: y, dir: c === "R" ? 1 : -1, range: -1 });
+      else if (c === "n") st.barrels.push({ tx: x, ty: y, dir: -1, range: -1 });
       else if (c === "L") { st.lamps.push({ x: x * TS + 16, y: y * TS + 12 }); c = " "; }
       else if (c === "F") { if (!hard) st.flags.push({ tx: x, ty: y, on: false }); c = " "; }
       else if ((c === "*" || c === "+" || c === "$") && hard && !def.needsPower) c = " ";
@@ -424,7 +425,7 @@ function tileAt(tx, ty) {
 }
 function solidChar(c) {
   switch (c) {
-    case "#": case "X": case "D": case "S": case "C": case "J": case "I": case "A": case "N": case ">": case "<": case "M": case "R": case "r": case "~": case ";": case "&": case "p": case "w": return true;
+    case "#": case "X": case "D": case "S": case "C": case "J": case "I": case "A": case "N": case ">": case "<": case "M": case "R": case "r": case "n": case "~": case ";": case "&": case "p": case "w": return true;
     case "d": return !L.dOpen;
     case "G": return !L.flip;
     case "g": return L.flip;
@@ -459,6 +460,7 @@ function ventReach(v) {
 const LAMP_T = 5, LAMP_SWING = 0.6, LAMP_HALF = 0.18, LAMP_LEN = 15 * TS;
 const lampAngle = (l, t) => LAMP_SWING * Math.sin((t / LAMP_T) * Math.PI * 2 + l.x * 0.004); // 0 = straight down, + = right
 function inLamp(l, px, py, t) {
+  if (l.off && t < l.off) return false; // snuffed with the hook
   const dx = px - l.x, dy = py - l.y;
   if (dy <= 0 || Math.hypot(dx, dy) > LAMP_LEN) return false;
   if (Math.abs(Math.atan2(dx, dy) - lampAngle(l, t)) > LAMP_HALF) return false;
@@ -470,6 +472,8 @@ function lightClear(x0, x1, ty, secs) {
     for (let x = x0; x <= x1 + 0.01; x += 0.25) if (inLamp(l, x * TS + 16, ty * TS + 14, runTime + s)) return false;
   return true;
 }
+// Hooking a lamp snuffs it for LAMP_OFF seconds; it sputters for the last second before it relights.
+const LAMP_OFF = 6;
 // Timed doors (d) and their plates (p): stepping on a plate, or leaving a crate on it, opens every iron door
 // for TIMED_T seconds. A door never shuts on you: it waits until you are clear of it.
 const TIMED_T = 5;
@@ -808,6 +812,24 @@ function arrowGap(x0, x1, ty, t0, t1) {
   for (let s = t0; s <= t1; s += 0.02) for (const a of L.arrows) if (a.ty === ty && arrowBoxes(a, runTime + s).some((b) => overlap(box, b))) return false;
   return true;
 }
+// Barrel chutes (n): a hatch at floor level that rolls a barrel out to the left every BARREL_T seconds.
+// The barrel rolls at BARREL_V along the floor until it hits a wall or tips into a pit; jump over it.
+const BARREL_T = 3, BARREL_V = 150, BARREL_R = 11, BARREL_WARN = 0.5;
+const barrelPhase = (b, t) => (t + b.tx * 0.37) % BARREL_T;
+function barrelBoxes(b, t) {
+  if (b.range < 0) {
+    let n = 0; const free = (k) => !isSolid(b.tx + b.dir * k, b.ty);
+    while (n < 80 && free(n + 1) && isSolid(b.tx + b.dir * (n + 1), b.ty + 1)) n++;
+    b.range = n * TS + (n < 80 && free(n + 1) ? BARREL_R : 0); // over a pit edge it rolls on until it tips in
+  }
+  const out = [], face = b.dir > 0 ? (b.tx + 1) * TS : b.tx * TS, y = (b.ty + 1) * TS - BARREL_R * 2;
+  for (let u = barrelPhase(b, t); u * BARREL_V <= b.range; u += BARREL_T) {
+    const d = u * BARREL_V, w = Math.min(d, BARREL_R * 2);
+    if (w <= 0) continue;
+    out.push(b.dir > 0 ? { x: face + d - w, y, w, h: BARREL_R * 2, d } : { x: face - d, y, w, h: BARREL_R * 2, d });
+  }
+  return out;
+}
 // Blinking planks (Z and z): Z is solid for the first half of every BLINK_T seconds and z for the second,
 // so the two sets take turns. A plank flickers for BLINK_WARN seconds before it vanishes, and a set never
 // reappears while you are standing inside one of its tiles.
@@ -926,6 +948,7 @@ function testPoint(x, y) {
   for (const c of L.crates) if (inRect(x, y, c)) return { kind: "crate", c };
   if (L.trolleys) for (const t of L.trolleys) if (inRect(x, y, { x: t.x + 2, y: t.y + 2, w: TS - 4, h: TS - 2 })) return { kind: "trolley", t };
   for (const g of L.guards) if (g.alive && inRect(x, y, g)) return { kind: "guard", g };
+  for (const l of L.lamps) if (inRect(x, y, { x: l.x - 11, y: l.y - 14, w: 22, h: 24 })) return { kind: "lamp", l };
   const tx = Math.floor(x / TS), ty = Math.floor(y / TS), ch = tileAt(tx, ty);
   if (solidChar(ch)) return { kind: ch === "#" || ch === "C" ? "anchor" : ch === "S" ? "switch" : ch === "&" ? "bell" : ch === "w" ? "wall" : "steel", tx, ty };
   return null;
@@ -941,7 +964,7 @@ function probeDir(o, ang) {
   }
   return { x: o.x + dx * HOOK_RANGE, y: o.y + dy * HOOK_RANGE, ox: o.x, oy: o.y, dx, dy, hit: null };
 }
-const usefulHit = (h) => !!h && (h.kind === "anchor" || h.kind === "trolley" || h.kind === "switch" || h.kind === "bell" || h.kind === "wall" || h.kind === "crate" || (h.kind === "guard" && h.back));
+const usefulHit = (h) => !!h && (h.kind === "anchor" || h.kind === "trolley" || h.kind === "switch" || h.kind === "bell" || h.kind === "lamp" || h.kind === "wall" || h.kind === "crate" || (h.kind === "guard" && h.back));
 // A fingertip is imprecise, so on touch screens the aim snaps to the nearest useful target within ~16 degrees.
 function probeAim() {
   const o = handPos(), m = mouseWorld();
@@ -1060,6 +1083,11 @@ function onHookHit(hit) {
   } else if (hit.kind === "bell") {
     h.state = "retract";
     ringBell(hit.tx, hit.ty);
+  } else if (hit.kind === "lamp") {
+    h.state = "retract";
+    hit.l.off = runTime + LAMP_OFF; L.lampSee = 0;
+    burst(hit.l.x, hit.l.y + 4, 12, "#9aa3b8", 70);
+    sfx.toggle(); bump("lamps");
   } else if (hit.kind === "wall") {
     h.state = "retract";
     hitWall(hit.tx, hit.ty);
@@ -1594,6 +1622,7 @@ function updateWorld(dt) {
     if (h && overlap(p, { x: v.tx * TS + 5, y: (v.ty - h) * TS + 4, w: TS - 10, h: h * TS - 4 })) { die("불기둥에 휩싸였다"); return; }
   }
   for (const a of L.arrows) for (const b of arrowBoxes(a, runTime)) if (overlap(p, b)) { die("화살에 맞았다"); return; }
+  for (const br of L.barrels) for (const b of barrelBoxes(br, runTime)) if (overlap(p, { x: b.x + 3, y: b.y + 4, w: b.w - 6, h: b.h - 4 })) { die("굴러온 술통에 치였다"); return; }
   for (const c of L.icicles) if (c.st === 2 && overlap(p, iceBox(c))) { die("고드름에 맞았다"); return; }
   for (const w of L.saws) { const b = sawBox(w, runTime); if (overlap(p, { x: b.x + 2, y: b.y + 2, w: b.w - 4, h: b.h - 4 })) { die("톱날에 베였다"); return; } }
   for (const c of L.crushers) {
@@ -2621,6 +2650,11 @@ function prerender(st, R) {
       g.fillStyle = "#4d5a78";
       for (const [rx, ry] of [[5, 5], [TS - 6, 5], [5, TS - 6], [TS - 6, TS - 6]]) g.fillRect(px + rx, py + ry, 2, 2);
       if (top) { g.fillStyle = "#7d8db0"; g.fillRect(px, py, TS, 2); }
+    } else if (ch === "n") {
+      g.fillStyle = "#3a2a1c"; g.fillRect(px, py, TS, TS);
+      g.strokeStyle = "#5a4028"; g.lineWidth = 1; g.strokeRect(px + 1.5, py + 1.5, TS - 3, TS - 3);
+      g.fillStyle = "#120c08"; g.beginPath(); g.moveTo(px, py + TS); g.lineTo(px, py + 6); g.quadraticCurveTo(px + 14, py + 6, px + 14, py + TS); g.closePath(); g.fill();
+      g.fillStyle = "#7a4a26"; g.beginPath(); g.arc(px + 22, py + 12, 5, 0, Math.PI * 2); g.fill();
     } else if (ch === "R" || ch === "r") {
       g.fillStyle = "#212839"; g.fillRect(px, py, TS, TS);
       g.strokeStyle = "#323c55"; g.lineWidth = 1; g.strokeRect(px + 1.5, py + 1.5, TS - 3, TS - 3);
@@ -2738,19 +2772,25 @@ function drawLamps(t) {
   for (const l of L.lamps) {
     if (l.x < cam.x - LAMP_LEN || l.x > cam.x + viewW + LAMP_LEN) continue;
     const a = lampAngle(l, runTime);
+    const hot = L.lampSee > 0;
+    const off = l.off && runTime < l.off, sputter = off && l.off - runTime < 1 && Math.floor(t * 14) % 2;
+    if (!off || sputter) {
+    if (sputter) ctx.globalAlpha = 0.35;
     // the beam stops at the first wall or roof along each edge
     const edge = (ang) => { const dx = Math.sin(ang), dy = Math.cos(ang), r = rayLen(l.x + dx * 10, l.y + dy * 10, dx, dy, LAMP_LEN); return [l.x + dx * (r + 10), l.y + dy * (r + 10)]; };
     const [ax, ay] = edge(a - LAMP_HALF), [mx, my] = edge(a), [bx, by] = edge(a + LAMP_HALF);
-    const hot = L.lampSee > 0;
     const gr = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, LAMP_LEN);
     gr.addColorStop(0, hot ? "rgba(255,170,140,0.55)" : "rgba(255,244,200,0.42)"); gr.addColorStop(1, "rgba(255,244,200,0)");
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(ax, ay); ctx.lineTo(mx, my); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    }
     // the lamp itself: a hood on a short chain
     ctx.strokeStyle = "#4d5a78"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(l.x, l.y - 12); ctx.lineTo(l.x, l.y - 4); ctx.stroke();
     ctx.save(); ctx.translate(l.x, l.y); ctx.rotate(-a);
     ctx.fillStyle = "#2c3346"; ctx.beginPath(); ctx.moveTo(-8, -4); ctx.lineTo(8, -4); ctx.lineTo(5, 5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = hot ? "#ff9a7a" : "#fff1b8"; ctx.fillRect(-4, 4, 8, 2);
+    ctx.fillStyle = off && !sputter ? "#3a3f4e" : hot ? "#ff9a7a" : "#fff1b8"; ctx.fillRect(-4, 4, 8, 2);
+    if (off && !sputter) { ctx.fillStyle = "rgba(154,163,184,0.5)"; ctx.beginPath(); ctx.arc(Math.sin(t * 2) * 2, -10 - ((t * 8) % 8), 2.5, 0, Math.PI * 2); ctx.fill(); }
     ctx.restore();
   }
 }
@@ -2796,6 +2836,22 @@ function drawSaws(t) {
     ctx.fillStyle = "#6c7386"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#2a2f3e"; ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+  }
+}
+function drawBarrels(t) {
+  for (const br of L.barrels) {
+    const px = br.tx * TS, py = br.ty * TS;
+    if (Math.abs(px - (cam.x + viewW / 2)) > viewW + br.range + TS) continue;
+    if (barrelPhase(br, runTime) > BARREL_T - BARREL_WARN) { ctx.fillStyle = `rgba(255,190,90,${0.4 + 0.4 * Math.sin(t * 30)})`; ctx.fillRect(px, py + 6, 4, TS - 8); }
+    for (const b of barrelBoxes(br, runTime)) {
+      const cx = br.dir > 0 ? b.x + b.w - BARREL_R : b.x + BARREL_R, cy = b.y + BARREL_R;
+      ctx.save(); ctx.beginPath(); ctx.rect(b.x - 1, b.y - 1, b.w + 2, b.h + 2); ctx.clip();
+      ctx.translate(cx, cy); ctx.rotate((br.dir * b.d) / BARREL_R);
+      ctx.fillStyle = "#7a4a26"; ctx.beginPath(); ctx.arc(0, 0, BARREL_R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#3a2414"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, BARREL_R - 1, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = "#b88a4a"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-BARREL_R + 2, 0); ctx.lineTo(BARREL_R - 2, 0); ctx.moveTo(0, -BARREL_R + 2); ctx.lineTo(0, BARREL_R - 2); ctx.stroke();
+      ctx.restore();
+    }
   }
 }
 function drawArrows(t) {
@@ -3335,7 +3391,7 @@ function drawAim() {
   let col = "rgba(236,228,207,0.25)", ok = false;
   if (a.hit) {
     const k = a.hit.kind;
-    if (k === "anchor" || k === "trolley" || k === "switch" || k === "bell" || k === "wall" || k === "crate" || (k === "guard" && a.hit.back)) { col = ropeColor(runTime); ok = true; }
+    if (k === "anchor" || k === "trolley" || k === "switch" || k === "bell" || k === "lamp" || k === "wall" || k === "crate" || (k === "guard" && a.hit.back)) { col = ropeColor(runTime); ok = true; }
     else if (k === "guard") col = "rgba(208,88,63,0.9)";
     else col = "rgba(125,141,176,0.7)";
   }
@@ -3395,6 +3451,7 @@ function render(t) {
     drawVents(t);
     drawCrushers(t);
     drawArrows(t);
+    drawBarrels(t);
     drawSaws(t);
     drawMovers();
     drawIcicles(t);
@@ -3493,7 +3550,7 @@ export function attach(canvas) {
     fn: (name, ...a) => ({ crushRun, crushClear, ventClear, blinkClear, lightClear, arrowRun, sawRun, gustClear })[name](...a), rt: () => runTime,
     win: () => { if (mode === "play") win(); },
     // a tiny bot interface: read the player, hold keys, fire the hook at a tile
-    st: () => L && ({ mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0, mvy: L.movers.length ? mvY(0) : 0, g: L.guards.map((g) => [+(g.x / TS).toFixed(2), g.dir, g.alive ? 1 : 0]), keys: L.player.keys, mvs: L.movers.map((_, k) => [mvX(k), mvY(k)]), hz: [...L.arrows.flatMap((a) => arrowBoxes(a, runTime)), ...L.saws.map((w) => sawBox(w, runTime))].map((b) => [+(b.x / TS).toFixed(2), +((b.x + b.w) / TS).toFixed(2), +(b.y / TS).toFixed(2)]) }),
+    st: () => L && ({ lo: L.lamps.map((l) => (l.off && runTime < l.off ? +(l.off - runTime).toFixed(2) : 0)), mode, cur, x: L.player.x / TS, y: L.player.y / TS, vx: L.player.vx, vy: L.player.vy, ground: !!L.player.ground, hook: L.hook.state, deaths: runDeaths, freed: !!(L.captive && L.captive.freed), coins: L.coins.filter((c) => !c.taken).length, alive: L.guards.filter((g) => g.alive).length, mv: L.movers.length ? mvX(0) : 0, mvy: L.movers.length ? mvY(0) : 0, g: L.guards.map((g) => [+(g.x / TS).toFixed(2), g.dir, g.alive ? 1 : 0]), keys: L.player.keys, mvs: L.movers.map((_, k) => [mvX(k), mvY(k)]), hz: [...L.arrows.flatMap((a) => arrowBoxes(a, runTime)), ...L.barrels.flatMap((b) => barrelBoxes(b, runTime)), ...L.saws.map((w) => sawBox(w, runTime))].map((b) => [+(b.x / TS).toFixed(2), +((b.x + b.w) / TS).toFixed(2), +(b.y / TS).toFixed(2)]) }),
     key: (k, v) => { keys[k] = v; if (k === "Space" && v && mode === "play") jumpQueued = true; },
     hookAt: (tx, ty) => {
       if (mode !== "play") return;
