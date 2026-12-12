@@ -28,6 +28,28 @@ const SKINS = [
   { name: "무지개 스카프", need: 450, color: "rainbow", theme: { rope: "rainbow", hook: "#ffffff", ui: "#f29ac4" }, desc: "출발할 때마다 수호 부적 1회", shield: true },
 ];
 const skin = () => SKINS[save.skin || 0] || SKINS[0];
+// Outfits for 서리 and heads for the hook: purely looks, unlocked by how far the story has gone (stages cleared).
+const BODIES = [
+  { name: "밤 자객", need: 0, body: "#0d0d14", eye: "#ece4cf", rim: "rgba(160,175,220,0.55)" },
+  { name: "잿빛 자객", need: 50, body: "#3a3d48", eye: "#f2ead6", rim: "rgba(220,225,240,0.5)" },
+  { name: "쪽빛 도포", need: 120, body: "#1d2c5a", eye: "#f4e9c8", rim: "rgba(150,190,255,0.6)" },
+  { name: "삿갓 나그네", need: 220, body: "#2a2018", eye: "#ece4cf", rim: "rgba(220,190,140,0.5)", hat: "#a07c44" },
+  { name: "눈 망토", need: 350, body: "#dfe6f0", eye: "#20242e", rim: "rgba(255,255,255,0.85)" },
+  { name: "단풍 자객", need: 500, body: "#5a1616", eye: "#ffe2b0", rim: "rgba(255,160,120,0.55)" },
+  { name: "흑월 무사", need: 650, body: "#101018", eye: "#e8c15a", rim: "rgba(232,193,90,0.6)", trim: "#e8c15a" },
+];
+const HOOKS = [
+  { name: "화살촉", need: 0, shape: "arrow" },
+  { name: "세 갈퀴", need: 30, shape: "grapnel" },
+  { name: "초승달 낫", need: 100, shape: "sickle" },
+  { name: "표창", need: 200, shape: "star" },
+  { name: "닻", need: 300, shape: "anchor" },
+  { name: "용 발톱", need: 450, shape: "claw", color: "#e8c15a" },
+  { name: "매화 가지", need: 600, shape: "blossom", color: "#f29ac4" },
+];
+const cleared = () => Math.max(0, (save.unlocked || 1) - 1);
+const body = () => (BODIES[save.body] && BODIES[save.body].need <= cleared() ? BODIES[save.body] : BODIES[0]);
+const hookSkin = () => (HOOKS[save.hookSkin] && HOOKS[save.hookSkin].need <= cleared() ? HOOKS[save.hookSkin] : HOOKS[0]);
 let VIS = 210, SEE_LIMIT = 0.45, CRACK_T = 1.6, REGROW_T = 4, PATROL_V = 55, WATCH_T = 2.6;
 const PW = 18, PH = 28;
 const STEP = 1 / 120;
@@ -47,7 +69,7 @@ function loadSave() {
 }
 // Fills every field a save needs, so older saves and fresh ones look the same to the rest of the game.
 function normSave(s) {
-  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1, lastAt: typeof s.lastAt === "number" ? s.lastAt : 0 };
+  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1, lastAt: typeof s.lastAt === "number" ? s.lastAt : 0, body: s.body || 0, hookSkin: s.hookSkin || 0 };
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
@@ -1997,7 +2019,7 @@ function win() {
   const stars = starsOf(cur, runTime, runDeaths);
   const rec = { time: runTime, deaths: runDeaths, stars: Math.max(stars, (prev && prev.stars) || 0) };
   const better = !prev || runTime < prev.time;
-  const beforeStars = totalStars();
+  const beforeStars = totalStars(), beforeCleared = cleared();
   if (better) { bestTable()[cur] = rec; storeGhost(cur, ghostRec); } else if (prev) prev.stars = rec.stars;
   if (better && !run) postScore(`lv:${diff}:${cur}`, runTime, "초");
   save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, cur + 2));
@@ -2005,7 +2027,13 @@ function win() {
   if (run) { runStageCleared(); return; }
   const last = cur + 1 >= LEVELS.length;
   const unlocked = SKINS.filter((sk) => sk.need > beforeStars && sk.need <= totalStars());
-  if (unlocked.length) toast(`새 스카프 · ${unlocked.map((u) => `${u.name}(${u.desc})`).join(", ")}`);
+  if (unlocked.length) {
+    // put the newest scarf on straight away so its colour shows at once
+    save.skin = SKINS.indexOf(unlocked[unlocked.length - 1]); writeSave(); applyDifficulty();
+    toast(`새 스카프 착용 · ${unlocked.map((u) => `${u.name}(${u.desc})`).join(", ")}`);
+  }
+  const newLooks = [...BODIES.filter((b) => b.need > beforeCleared && b.need <= cleared()).map((b) => "서리 · " + b.name), ...HOOKS.filter((h) => h.need > beforeCleared && h.need <= cleared()).map((h) => "후크 · " + h.name)];
+  if (newLooks.length) setTimeout(() => toast(`새 스타일 · ${newLooks.join(", ")} (더보기 › 스타일링)`), unlocked.length ? 2600 : 0);
   showWin({
     act: ACTS[cur] + " · " + LEVELS[cur].name + (hard ? " · " + DIFF_NAME[diff] : ""),
     title: last ? "성채 탈출" : "임무 완료",
@@ -2327,6 +2355,11 @@ export function menuInfo() {
     srTitle: hard ? DIFF_NAME[diff] + " 스피드런" : "스피드런",
     starTotal: `모은 별 ★ ${have}` + (nextSkin ? ` · 다음 스카프(${nextSkin.name})까지 ${nextSkin.need - have}개` : " · 모든 스카프를 얻었다"),
     skin: { label: sk.name + " · " + sk.desc, color: sk.color === "rainbow" ? "" : sk.color },
+    style: {
+      scarves: SKINS.map((s2, i) => ({ i, name: s2.name, desc: s2.desc, color: s2.color, locked: s2.need > have, cond: `별 ${s2.need}개`, on: i === (save.skin || 0) })),
+      bodies: BODIES.map((b, i) => ({ i, name: b.name, color: b.body, accent: b.trim || b.hat || b.eye, locked: b.need > cleared(), cond: `${b.need}막 돌파`, on: b === body() })),
+      hooks: HOOKS.map((h, i) => ({ i, name: h.name, color: h.color || "", locked: h.need > cleared(), cond: `${h.need}막 돌파`, on: h === hookSkin() })),
+    },
     speed: Math.round(save.speed * 100), diff,
     settings: { big: !!save.big, left: !!save.left, fade: !!save.fade, vib: !!save.vib, ghost: !!save.ghost, autoNext: !!save.autoNext },
     levels: LEVELS.map((lv, i) => {
@@ -2414,6 +2447,39 @@ export function nextSkin() {
   let k = save.skin || 0;
   do { k = (k + 1) % SKINS.length; } while (SKINS[k].need > have && k !== 0);
   save.skin = k; writeSave(); applyDifficulty();
+}
+export function setScarf(i) { if (SKINS[i] && SKINS[i].need <= totalStars()) { save.skin = i; writeSave(); applyDifficulty(); } }
+export function setBody(i) { if (BODIES[i] && BODIES[i].need <= cleared()) { save.body = i; writeSave(); } }
+export function setHook(i) { if (HOOKS[i] && HOOKS[i].need <= cleared()) { save.hookSkin = i; writeSave(); } }
+// The styling preview: 서리 standing in the wind with the hook thrown up and to the right.
+export function drawStylePreview(canvas, t) {
+  const c2 = canvas.getContext("2d"), old = ctx, dpr = canvas.width / canvas.clientWidth || 1;
+  ctx = c2;
+  try {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, W, H);
+    c2.save(); c2.translate(W / 2 - 50, H / 2 - 12); c2.scale(2.2, 2.2); c2.translate(-9, -14);
+    const p = { x: 0, y: 0, w: PW, h: PH, vx: 0, ground: true, run: 0, face: 1, scarf: [] };
+    for (let k = 0; k < 8; k++) p.scarf.push({ x: PW / 2 - k * 3.2, y: 8 + Math.sin(t * 5 - k * 0.8) * k * 0.5 + k * 0.4 });
+    c2.strokeStyle = skinColor(t); c2.lineWidth = 3; c2.lineCap = "round";
+    c2.beginPath(); c2.moveTo(p.scarf[0].x, p.scarf[0].y); for (const s of p.scarf) c2.lineTo(s.x, s.y); c2.stroke(); c2.lineCap = "butt";
+    const hx = 46 + Math.sin(t * 2) * 2, hy = -6 + Math.cos(t * 2) * 2;
+    c2.strokeStyle = ropeColor(t); c2.lineWidth = 1.2; c2.beginPath(); c2.moveTo(PW - 2, 13); c2.quadraticCurveTo(30, 12, hx, hy); c2.stroke();
+    drawFigure(p, t);
+    drawHookHead(hx, hy, Math.atan2(hy - 13, hx - PW + 2), t);
+    c2.restore();
+  } finally { ctx = old; }
+}
+// Small icons for the styling chips: an outfit (a standing 서리 with no scarf) or a hook head.
+export function drawStyleIcon(canvas, kind, i) {
+  const c2 = canvas.getContext("2d"), old = ctx, dpr = Math.min(2, window.devicePixelRatio || 1), S = canvas.clientWidth || 32;
+  canvas.width = canvas.height = Math.round(S * dpr);
+  ctx = c2;
+  try {
+    c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.clearRect(0, 0, S, S);
+    if (kind === "hook") { c2.translate(S / 2, S / 2); c2.scale(S / 18, S / 18); drawHookHead(0, 0, -Math.PI / 4, 0.3, HOOKS[i]); }
+    else { const k = S / 40; c2.translate(S / 2 - 9 * k, S / 2 - 15 * k); c2.scale(k, k); drawFigure({ x: 0, y: 2, w: PW, h: PH, vx: 0, ground: true, run: 0, face: 1 }, 0, BODIES[i]); }
+  } finally { ctx = old; }
 }
 export function toggleSetting(key) { save[key] = !save[key]; writeSave(); if (key === "vib") buzz(20); }
 export function restartClick() { restartLevel(); if (cv) cv.focus(); }
@@ -3134,8 +3200,39 @@ function drawRope(t) {
   ctx.stroke();
   // hook head
   let ang = Math.atan2(hy - o.y, hx - o.x);
+  drawHookHead(hx, hy, ang, t);
+}
+function drawHookHead(hx, hy, ang, t, hs = hookSkin()) {
+  const col = hs.color || skin().theme.hook;
   ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
-  ctx.fillStyle = skin().theme.hook; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(-5, -3.5); ctx.lineTo(-3, 0); ctx.lineTo(-5, 3.5); ctx.fill();
+  ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+  ctx.beginPath();
+  if (hs.shape === "grapnel") {
+    ctx.moveTo(-6, 0); ctx.lineTo(4, 0);
+    ctx.moveTo(3, 0); ctx.quadraticCurveTo(5, -5, 0, -6);
+    ctx.moveTo(3, 0); ctx.quadraticCurveTo(5, 5, 0, 6);
+    ctx.stroke();
+  } else if (hs.shape === "sickle") {
+    ctx.arc(0, 0, 6, -1.9, 1.9); ctx.arc(-2.5, 0, 4.6, 1.75, -1.75, true); ctx.fill();
+  } else if (hs.shape === "star") {
+    ctx.rotate(t * 14);
+    for (let k = 0; k < 8; k++) { const r = k % 2 ? 2 : 6.5, a = (k * Math.PI) / 4; ctx[k ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#0b0d1a"; ctx.beginPath(); ctx.arc(0, 0, 1.2, 0, Math.PI * 2); ctx.fill();
+  } else if (hs.shape === "anchor") {
+    ctx.moveTo(-7, 0); ctx.lineTo(4, 0); ctx.moveTo(-4, -3); ctx.lineTo(-4, 3);
+    ctx.moveTo(0, -5.5); ctx.quadraticCurveTo(6, -4, 5, 0); ctx.quadraticCurveTo(6, 4, 0, 5.5);
+    ctx.stroke();
+  } else if (hs.shape === "claw") {
+    ctx.lineWidth = 2;
+    for (const k of [-1, 0, 1]) { ctx.moveTo(-4, k * 2); ctx.quadraticCurveTo(3, k * 2.5, 5, k * 4.5 + (k ? 0 : 1.5)); }
+    ctx.stroke();
+  } else if (hs.shape === "blossom") {
+    for (let k = 0; k < 5; k++) { const a = (k * 2 * Math.PI) / 5 + t * 2; ctx.moveTo(Math.cos(a) * 3 + 2.2, Math.sin(a) * 3); ctx.arc(Math.cos(a) * 3, Math.sin(a) * 3, 2.2, 0, Math.PI * 2); }
+    ctx.fill();
+    ctx.fillStyle = "#ffe38a"; ctx.beginPath(); ctx.arc(0, 0, 1.4, 0, Math.PI * 2); ctx.fill();
+  } else { ctx.moveTo(4, 0); ctx.lineTo(-5, -3.5); ctx.lineTo(-3, 0); ctx.lineTo(-5, 3.5); ctx.fill(); }
+  ctx.lineCap = "butt";
   ctx.restore();
 }
 
@@ -3182,24 +3279,34 @@ function drawPlayer(t) {
   ctx.beginPath(); ctx.moveTo(p.scarf[0].x, p.scarf[0].y);
   for (const s of p.scarf) ctx.lineTo(s.x, s.y);
   ctx.stroke(); ctx.lineCap = "butt";
+  drawFigure(p, t);
+  ctx.globalAlpha = 1;
+}
+function drawFigure(p, t, bd = body()) {
+  const cx = p.x + p.w / 2;
   const run = p.ground && Math.abs(p.vx) > 20;
   const leg = run ? Math.sin(p.run) * 4 : 0;
-  ctx.fillStyle = "#0d0d14";
+  ctx.fillStyle = bd.body;
   // legs
   ctx.fillRect(cx - 6 + leg, p.y + 20, 4, 8);
   ctx.fillRect(cx + 2 - leg, p.y + 20, 4, 8);
   // torso
   ctx.beginPath(); ctx.roundRect ? ctx.roundRect(p.x + 1, p.y + 9, p.w - 2, 13, 3) : ctx.rect(p.x + 1, p.y + 9, p.w - 2, 13); ctx.fill();
+  if (bd.trim) { ctx.strokeStyle = bd.trim; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - 4, p.y + 10); ctx.lineTo(cx, p.y + 16); ctx.lineTo(cx + 4, p.y + 10); ctx.stroke(); }
   // head
   ctx.beginPath(); ctx.arc(cx, p.y + 6, 7, 0, Math.PI * 2); ctx.fill();
   // moon rim light
-  ctx.fillStyle = "rgba(160,175,220,0.55)";
+  ctx.fillStyle = bd.rim;
   ctx.fillRect(p.face > 0 ? p.x + p.w - 2 : p.x + 1, p.y + 10, 1.2, 11);
   // eye band
-  ctx.fillStyle = "#ece4cf"; ctx.fillRect(cx - 2 + p.face * 2, p.y + 4, 6, 2);
+  ctx.fillStyle = bd.eye; ctx.fillRect(cx - 2 + p.face * 2, p.y + 4, 6, 2);
+  // straw hat
+  if (bd.hat) {
+    ctx.fillStyle = bd.hat; ctx.beginPath(); ctx.moveTo(cx - 12, p.y + 2); ctx.lineTo(cx, p.y - 6); ctx.lineTo(cx + 12, p.y + 2); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - 6, p.y - 1); ctx.lineTo(cx + 6, p.y - 1); ctx.stroke();
+  }
   // belt
   ctx.fillStyle = skinColor(t); ctx.fillRect(p.x + 1, p.y + 18, p.w - 2, 2);
-  ctx.globalAlpha = 1;
 }
 
 function drawGhost(t) {

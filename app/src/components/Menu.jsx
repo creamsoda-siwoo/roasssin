@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import * as game from "../game/engine.js";
 import { LEVELS } from "../game/levels.js";
 import Online from "./Online.jsx";
@@ -159,12 +159,12 @@ function Menu({ info, shown, touch, muted, install, tab }) {
         {tab === "more" && (
           <>
             <h2 className="pagetitle">더보기</h2>
+            <Styling style={info.style} shown={shown} />
             <details className="fold" id="settings" open>
               <summary>설정</summary>
               <div className="setlist">
                 <button id="bSound" type="button" onClick={game.soundClick}><span>소리</span><b>{muted ? "끔" : "켬"}</b></button>
                 <button id="bSpeed" type="button" onClick={game.cycleSpeed}><span>게임 속도 <small>느리면 기록이 남지 않는다</small></span><b>{info.speed}%</b></button>
-                <button id="bSkin" type="button" onClick={game.nextSkin}><span>스카프</span><b style={{ color: info.skin.color || undefined }}>{info.skin.label}</b></button>
                 <Toggle id="bGhost" k="ghost" label="고스트" info={info} />
                 <Toggle id="bAuto" k="autoNext" label={<>자동으로 다음 막 <small>깨면 3초 뒤 바로 시작</small></>} info={info} />
                 <Toggle id="bBig" k="big" label="큰 버튼" info={info} touchOnly />
@@ -235,6 +235,55 @@ function Menu({ info, shown, touch, muted, install, tab }) {
         ))}
       </nav>
     </div>
+  );
+}
+
+// 스타일링: pick the scarf, 서리's outfit and the hook head, with a live preview.
+function StyleRow({ title, items, pick, kind }) {
+  const cur = items.find((x) => x.on);
+  return (
+    <div className="stylerow">
+      <h3>{title} <small>{cur ? cur.name : ""}{cur && cur.desc ? " · " + cur.desc : ""}</small></h3>
+      <div className="stylechips" role="radiogroup" aria-label={title}>
+        {items.map((x) => (
+          <button key={x.i} type="button" id={`st-${kind}-${x.i}`} role="radio" aria-checked={x.on} className={"stylechip" + (x.on ? " on" : "")} disabled={x.locked} onClick={() => pick(x.i)} title={x.locked ? `${x.name} · ${x.cond}에 열림` : x.name}>
+            {kind === "scarf"
+              ? <i className={"dot" + (x.color === "rainbow" ? " rainbow" : "")} style={{ background: x.color !== "rainbow" ? x.color : undefined }} aria-hidden="true" />
+              : <StyleIcon kind={kind} i={x.i} />}
+            <b>{x.locked ? "🔒" : x.name}</b>
+            {x.locked && <small>{x.cond}</small>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+function StyleIcon({ kind, i }) {
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) game.drawStyleIcon(ref.current, kind, i); });
+  return <canvas ref={ref} className="icon" aria-hidden="true" />;
+}
+function Styling({ style, shown }) {
+  const cvRef = useRef(null);
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!shown || !open || !cv) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+    let id = 0;
+    const frame = (ms) => { game.drawStylePreview(cv, ms / 1000); id = requestAnimationFrame(frame); };
+    id = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(id);
+  }, [shown, open]);
+  return (
+    <details className="fold" id="styling" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>스타일링</summary>
+      <canvas ref={cvRef} className="stylepreview" id="stylePreview" aria-label="미리 보기" />
+      <StyleRow title="스카프" kind="scarf" items={style.scarves} pick={game.setScarf} />
+      <StyleRow title="서리" kind="body" items={style.bodies} pick={game.setBody} />
+      <StyleRow title="후크" kind="hook" items={style.hooks} pick={game.setHook} />
+    </details>
   );
 }
 
