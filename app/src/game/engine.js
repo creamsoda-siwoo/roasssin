@@ -5,7 +5,7 @@ import { BONUS } from "./bonus.js";
 import * as online from "./online.js";
 import { BOSSES } from "./bosses.js";
 import { getState, setState, update } from "./store.js";
-import { CHAPTERS, EPILOGUE, EPILOGUE2, chapterAt } from "./story.js";
+import { CHAPTERS, EPILOGUE, EPILOGUE2, FINALE, CREDITS, chapterAt } from "./story.js";
 
 // ---------- constants ----------
 const TS = 32, VW = 960, VH = 540;
@@ -69,7 +69,7 @@ function loadSave() {
 }
 // Fills every field a save needs, so older saves and fresh ones look the same to the rest of the game.
 function normSave(s) {
-  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: [1, 0.75, 0.5].includes(s.speed) ? s.speed : 1, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1, lastAt: typeof s.lastAt === "number" ? s.lastAt : 0, body: s.body || 0, hookSkin: s.hookSkin || 0 };
+  return { unlocked: s.unlocked, best: s.best || {}, sr: s.sr || {}, bestH: s.bestH || {}, srH: s.srH || {}, hard: !!s.hard, diff: typeof s.diff === "number" ? s.diff : (s.hard ? 1 : 0), bestM: s.bestM || {}, srM: s.srM || {}, big: !!s.big, skin: s.skin || 0, left: !!s.left, fade: !!s.fade, vib: s.vib !== false, ghost: s.ghost !== false, daily: s.daily || null, streak: s.streak || 0, dailyLast: s.dailyLast || "", stats: s.stats || {}, ach: s.ach || {}, mapRev: s.mapRev || 1, story: s.story || {}, bonus: s.bonus || {}, bonusGhost: !!s.bonusGhost, boss: s.boss || {}, tower: s.tower || {}, speed: 1 /* practice speed lasts only until the app is closed */, autoNext: !!s.autoNext, last: typeof s.last === "number" ? s.last : -1, lastAt: typeof s.lastAt === "number" ? s.lastAt : 0, body: s.body || 0, hookSkin: s.hookSkin || 0 };
 }
 function writeSave() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
@@ -237,6 +237,8 @@ function onKeyDown(e) {
     if (e.code === "KeyR") { resumeGame(); restartLevel(); }
   } else if (mode === "story") {
     if (e.code === "Enter" || e.code === "Space" || e.code === "Escape") { e.preventDefault(); storyContinue(); }
+  } else if (mode === "credits") {
+    if (e.code === "Enter" || e.code === "Space" || e.code === "Escape") { e.preventDefault(); creditsDone(); }
   } else if (mode === "win" && !(run && !run.done)) {
     if (autoTimer && e.code !== "Enter" && e.code !== "Space") { stopAutoNext(); return; }
     if (e.code === "Enter" || e.code === "Space") { e.preventDefault(); winNext(); }
@@ -273,6 +275,7 @@ export function armBack() {
 function onBack() {
   backArmed = false;
   if (mode === "play" || mode === "dead") { pauseGame(); armBack(); }
+  else if (mode === "credits") creditsDone();
   else if (mode === "pause" || mode === "story" || mode === "win" || mode === "editor") showMenu();
   else if (mode === "menu") {
     // the menu shows a sub-tab: go back to the play tab first
@@ -1853,7 +1856,10 @@ function respawnAtCheckpoint() {
 }
 function restartLevel() { if (L) startLevel(cur, true); }
 function nextLevel() {
-  if (cur >= BONUS_I) showMenu();
+  // practice speed is for one stage: the next stage always starts at full speed, with records
+  if (save.speed < 1 && cur < BONUS_I) { save.speed = 1; writeSave(); setTimeout(() => toast("게임 속도를 100%로 되돌렸다 · 이제 기록과 별이 남는다"), 400); }
+  if (finaleDue) { finaleDue = false; showStory("final", showCredits); }
+  else if (cur >= BONUS_I) showMenu();
   else if (cur === EPILOGUE2_AFTER && !save.story.end2) { const i = cur + 1; showStory("end2", i < LEVELS.length ? () => beginLevel(i) : null); }
   else if (cur === EPILOGUE_AFTER && !save.story.end) { const i = cur + 1; showStory("end", i < LEVELS.length ? () => beginLevel(i) : null); }
   else if (cur + 1 < LEVELS.length) beginLevel(cur + 1);
@@ -1870,12 +1876,14 @@ function beginLevel(i) {
 const EPILOGUE_AFTER = Math.min(299, LEVELS.length - 1);
 const EPILOGUE2_AFTER = Math.min(599, LEVELS.length - 1); // after Baekyahu falls
 let storyThen = null, storyKey = null;
+// set when the last stage is cleared at full speed: "next" then plays the finale and the end credits
+let finaleDue = false;
 function showStory(key, then) {
-  const ch = key === "end" ? EPILOGUE : key === "end2" ? EPILOGUE2 : CHAPTERS[key];
+  const ch = key === "end" ? EPILOGUE : key === "end2" ? EPILOGUE2 : key === "final" ? FINALE : CHAPTERS[key];
   storyThen = then; storyKey = key;
   setMode("story");
   keepAwake(false);
-  update("story", { label: key === "end" ? "에필로그" : key === "end2" ? "두 번째 에필로그" : `제${key + 1}장`, title: ch.title, lines: ch.lines, n: (getState().story.n || 0) + 1 });
+  update("story", { label: key === "end" ? "에필로그" : key === "end2" ? "두 번째 에필로그" : key === "final" ? "마지막 이야기" : `제${key + 1}장`, title: ch.title, lines: ch.lines, n: (getState().story.n || 0) + 1 });
   setState({ overlay: "story", hudShown: false });
 }
 export function storyContinue() {
@@ -1884,7 +1892,19 @@ export function storyContinue() {
   const then = storyThen; storyThen = null;
   if (then) then(); else showMenu();
 }
-export function readStory(key) { ensureAudio(); showStory(key, null); }
+export function readStory(key) { ensureAudio(); if (key === "credits") showCredits(); else showStory(key, null); }
+// End credits: the makers, the cast, and this player's own record of the journey, rolling up the screen.
+function showCredits() {
+  setMode("credits");
+  keepAwake(false);
+  update("credits", { sections: CREDITS, stats: playStats(), n: (getState().credits.n || 0) + 1 });
+  setState({ overlay: "credits", hudShown: false });
+}
+export function creditsDone() {
+  if (mode !== "credits") return;
+  if (!save.story.credits) { save.story.credits = true; writeSave(); }
+  showMenu();
+}
 // Speedrun: a range of stages played back to back on one in-game clock.
 let run = null;
 const SEGMENTS = [[0, LEVELS.length - 1]];
@@ -1937,7 +1957,7 @@ function dailyCleared() {
   });
 }
 export function winNext() { if (mode !== "win") return; if (cur === CUSTOM_I) { if (custom.shared) showMenu(); else openEditor(); return; } if (tower) { towerPick(0); return; } if (daily) { showMenu(); return; } if (run) { run = null; showMenu(); } else nextLevel(); }
-export function winRetry() { if (mode !== "win") return; if (tower) { towerPick(1); return; } if (run) startRun(run.a, run.b); else startLevel(cur, false); }
+export function winRetry() { if (mode !== "win") return; finaleDue = false; if (tower) { towerPick(1); return; } if (run) startRun(run.a, run.b); else startLevel(cur, false); }
 function runStageCleared() {
   if (cur < run.b) {
     toast(`${ACTS[cur]} 통과 · ${run.t.toFixed(1)}초`);
@@ -2023,6 +2043,7 @@ const ACHIEVEMENTS = [
   { id: "tw15", name: "구름 위의 자객", desc: "시련의 탑 15층을 돌파한다", goal: 15, val: () => Math.max(0, ...Object.values(save.tower)) },
   { id: "tw30", name: "하늘에 닿은 줄", desc: "시련의 탑 30층을 돌파한다", goal: 30, val: () => Math.max(0, ...Object.values(save.tower)) },
   { id: "epi", name: "이야기의 끝", desc: "에필로그를 본다", goal: 1, val: () => (save.story && save.story.end ? 1 : 0) },
+  { id: "fin", name: "천 번째 새벽", desc: "1000막을 깨고 엔딩 크레딧을 본다", goal: 1, val: () => (save.story && save.story.credits ? 1 : 0) },
 ];
 function checkAchievements() {
   const fresh = ACHIEVEMENTS.filter((a) => !save.ach[a.id] && a.val() >= a.goal);
@@ -2065,12 +2086,13 @@ function win() {
   if (newLooks.length) setTimeout(() => toast(`새 스타일 · ${newLooks.join(", ")} (더보기 › 스타일링)`), unlocked.length ? 2600 : 0);
   showWin({
     act: ACTS[cur] + " · " + LEVELS[cur].name + (hard ? " · " + DIFF_NAME[diff] : ""),
-    title: last ? "성채 탈출" : "임무 완료",
+    title: last ? "천 번째 막 완료" : "임무 완료",
     stars, starNote: `목표 ${parTime(cur)}초 · ${runDeaths ? "죽지 않고 깨면 별 하나 더" : "무사히 통과"}`,
     time: runTime.toFixed(1) + "초", deaths: runDeaths,
     best: (better ? runTime : prev.time).toFixed(1) + "초" + (better && prev ? " ★" : ""),
-    next: last ? "메뉴로" : "다음 막", retry: "다시 하기", menuBtn: true,
+    next: last ? "엔딩 보기" : "다음 막", retry: "다시 하기", menuBtn: !last, // the last stage leads only to the ending
   });
+  if (last) finaleDue = true;
   if (save.autoNext && !last) startAutoNext();
 }
 // The bonus keeps one record per difficulty and never touches campaign progress or stars.
@@ -2357,6 +2379,7 @@ function cloudPush() {
 }
 export function playBoss(k) { ensureAudio(); run = null; startLevel(BOSS_I(k), false); }
 export function showMenu() {
+  finaleDue = false;
   setMode("menu");
   run = null;
   if (daily) { daily = null; applyDifficulty(); }
@@ -2414,6 +2437,9 @@ export function menuInfo() {
       const at = CHAPTERS.findIndex((c) => c.from > EPILOGUE_AFTER);
       list.splice(at < 0 ? list.length : at, 0, { key: "end", label: "에필로그 · " + EPILOGUE.title, open: !!save.story.end || !!save.best[EPILOGUE_AFTER] });
       if (LEVELS.length > EPILOGUE2_AFTER) list.push({ key: "end2", label: "두 번째 에필로그 · " + EPILOGUE2.title, open: !!save.story.end2 || !!save.best[EPILOGUE2_AFTER] });
+      const lastI = LEVELS.length - 1, done = !!(save.best[lastI] || save.bestH[lastI] || save.bestM[lastI]);
+      list.push({ key: "final", label: "마지막 이야기 · " + FINALE.title, open: !!save.story.final || done });
+      list.push({ key: "credits", label: "엔딩 크레딧", open: !!save.story.credits || done });
       return list;
     })(),
     segments: SEGMENTS.map(([a, b], idx) => {

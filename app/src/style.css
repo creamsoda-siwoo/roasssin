@@ -227,6 +227,23 @@ body.touch .hud-l { max-width: calc(100vw - 340px - env(safe-area-inset-left, 0p
 .storylines p { margin: 0; line-height: 1.75; color: var(--paper); opacity: 0; animation: storyIn .8s ease forwards; }
 @keyframes storyIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .storylines p { animation: none; opacity: 1; } }
+/* end credits: one column of names rolling up over a dark sky, then the closing words stay */
+.overlay.credits { display: block; overflow: hidden; padding: 0; background: rgba(8, 9, 20, .96); touch-action: none; }
+.credits .roll { position: absolute; inset: 0; overflow: hidden; -webkit-mask-image: linear-gradient(transparent 0, #000 12%, #000 80%, transparent 100%); mask-image: linear-gradient(transparent 0, #000 12%, #000 80%, transparent 100%); }
+.credits .rollin { position: absolute; left: 0; right: 0; top: 100%; display: grid; gap: 44px; justify-items: center; text-align: center; padding: 0 20px 40vh; animation: creditsRoll 48s linear forwards; }
+@keyframes creditsRoll { from { transform: translateY(0); } to { transform: translateY(calc(-100% + 30vh)); } }
+.credits .cr-kicker { margin: 0; color: var(--rope); letter-spacing: .2em; font-size: 14px; }
+.credits .cr-title { font-family: var(--display); font-weight: 400; font-size: clamp(44px, 12vw, 84px); line-height: 1; margin: 0; }
+.credits .cr-sub { margin: -30px 0 0; color: var(--paper-dim); }
+.credits section { display: grid; gap: 8px; max-width: 40ch; }
+.credits h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .2em; color: var(--rope); }
+.credits section p { margin: 0; font-size: 18px; line-height: 1.5; }
+.credits .cr-stat { display: flex; justify-content: space-between; gap: 24px; min-width: min(300px, 80vw); font-size: 15px; }
+.credits .cr-stat span { color: var(--paper-dim); }
+.credits .cr-stat b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.credits .cr-end { gap: 28px; padding-top: 12vh; }
+.credits .cr-btns { position: absolute; left: 0; right: 0; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .credits .rollin { animation: none; top: 0; position: relative; } .credits .roll { position: relative; overflow-y: auto; height: 100%; } }
 #storyList { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 
 /* chapter tabs above the stage list, one chapter of stages at a time */

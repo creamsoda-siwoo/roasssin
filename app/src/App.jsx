@@ -7,6 +7,7 @@ import Menu from "./components/Menu.jsx";
 import PauseBox from "./components/PauseBox.jsx";
 import WinBox from "./components/WinBox.jsx";
 import StoryBox from "./components/StoryBox.jsx";
+import Credits from "./components/Credits.jsx";
 import Editor from "./components/Editor.jsx";
 
 export default function App() {
@@ -43,6 +44,7 @@ export default function App() {
       <PauseBox shown={s.overlay === "pause"} act={s.pause.act} muted={s.muted} touch={s.touch} vib={info.settings.vib} />
       <WinBox shown={s.overlay === "win"} win={s.win} />
       <StoryBox shown={s.overlay === "story"} story={s.story} />
+      <Credits shown={s.overlay === "credits"} credits={s.credits} />
       <Editor shown={s.overlay === "editor"} />
     </>
   );
